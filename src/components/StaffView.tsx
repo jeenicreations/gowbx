@@ -6,10 +6,9 @@ import {
   ArrowLeft,
   Search,
   ExternalLink,
-  MessageCircle,
-  Mail,
-  FileText,
   CreditCard,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { AppState, Department, SalarySlipRecord, StaffMember } from '../types';
 import { ContactIcons } from './ContactIcons';
@@ -20,7 +19,8 @@ import {
   formatINR,
   formatTimeIST,
   getMonthPrefix,
-  toWhatsAppUrl,
+  getTodayIST,
+  parseRupeesToPaise,
 } from '../utils/format';
 
 interface StaffViewProps {
@@ -32,6 +32,8 @@ interface StaffViewProps {
   onOpenEditStaff: (staff: StaffMember) => void;
   onFinalizeSalarySlip: (slip: Omit<SalarySlipRecord, 'id' | 'finalizedAtUtc'>) => void;
   onRestoreSalaryCycle: (staffId: string) => void;
+  onAddEmergency: (staffId: string, date: string, amountPaise: number, note: string) => void;
+  onDeleteEmergency: (id: string) => void;
 }
 
 export const StaffView: React.FC<StaffViewProps> = ({
@@ -43,13 +45,18 @@ export const StaffView: React.FC<StaffViewProps> = ({
   onOpenEditStaff,
   onFinalizeSalarySlip,
   onRestoreSalaryCycle,
+  onAddEmergency,
+  onDeleteEmergency,
 }) => {
   const [deptFilter, setDeptFilter] = useState<'BOTH' | Department>('BOTH');
   const [search, setSearch] = useState('');
   const [profileTab, setProfileTab] = useState<
-    'activity' | 'details' | 'idcard' | 'offer' | 'attendance'
+    'activity' | 'details' | 'idcard' | 'attendance' | 'emergency'
   >('activity');
   const [salaryModalOpen, setSalaryModalOpen] = useState(false);
+  const [emAmountRs, setEmAmountRs] = useState('');
+  const [emNote, setEmNote] = useState('');
+  const [emDate, setEmDate] = useState(getTodayIST());
 
   const activeStaff = useMemo(
     () =>
@@ -113,7 +120,16 @@ export const StaffView: React.FC<StaffViewProps> = ({
       .filter((sl) => sl.staffId === selectedStaff.id)
       .sort((a, b) => b.finalizedAtUtc.localeCompare(a.finalizedAtUtc))[0];
 
-    const offerMessage = `Hello ${selectedStaff.fullName} (${selectedStaff.id}),\n\nCongratulations! Here is your official Offer Letter from ${state.settings.companyName} for the position of ${selectedStaff.role} (${selectedStaff.department}).\nTraining Period: ${selectedStaff.trainingDays || 10} Days (${selectedStaff.trainingPaid ? 'Paid / Included' : 'Unpaid orientation'}).\nJoining Date: ${formatDateDisplay(selectedStaff.joiningDate)}.\n\nRegards,\n${state.settings.founderName}\n${state.settings.companyEmail}`;
+    const cycleStart = selectedStaff.salaryCycleStartDate || `${monthPrefix}-01`;
+    const cycleCollectionsPaise = payments
+      .filter((p) => p.date >= cycleStart && p.date.startsWith(monthPrefix))
+      .reduce((a, p) => a + p.amountPaise, 0);
+    const autoIncentivePaise =
+      selectedStaff.role === 'Telecaller' ? Math.round(cycleCollectionsPaise * 0.05) : 0;
+    const myEmergencies = (state.emergencyEntries || []).filter(
+      (e) => e.staffId === selectedStaff.id && e.date >= cycleStart
+    );
+    const autoEmergencyPaise = myEmergencies.reduce((a, e) => a + e.amountPaise, 0);
 
     return (
       <div className="stack">
@@ -185,7 +201,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
           </div>
         </div>
 
-        {/* Profile Tabs: Activity | Details | ID Card | Offer Letter | Attendance */}
+        {/* Profile Tabs: Activity | Details | ID Card | Attendance | Emergency */}
         <div className="row-wrap no-print">
           <div className="seg-group" style={{ overflowX: 'auto', maxWidth: '100%' }}>
             {(
@@ -193,8 +209,8 @@ export const StaffView: React.FC<StaffViewProps> = ({
                 ['activity', 'Activity'],
                 ['details', 'Details'],
                 ['idcard', 'ID Card'],
-                ['offer', 'Offer Letter'],
                 ['attendance', 'Attendance'],
+                ['emergency', 'Emergency'],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -391,108 +407,84 @@ export const StaffView: React.FC<StaffViewProps> = ({
           </div>
         )}
 
-        {/* Offer Letter Generator Tab */}
-        {profileTab === 'offer' && (
+        {/* Emergency Tab (auto-syncs into Salary Slip) */}
+        {profileTab === 'emergency' && (
           <div className="card stack">
-            <div className="row-between no-print" style={{ flexWrap: 'wrap', gap: 6 }}>
-              <span className="badge badge-gold">
-                <FileText size={12} /> Official Offer Letter
+            <div className="row-between">
+              <div>
+                <strong style={{ fontSize: 15 }}>Emergency Advances / Deductions</strong>
+                <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
+                  Any amount added here automatically syncs into {selectedStaff.id}&apos;s Salary Slip.
+                </div>
+              </div>
+              <span className="badge badge-danger tabular">
+                Total: {formatINR(autoEmergencyPaise)}
               </span>
-              <div className="row-wrap" style={{ gap: 6 }}>
-                <a
-                  href={toWhatsAppUrl(selectedStaff.whatsapp || selectedStaff.phone, offerMessage)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-soft btn-xs"
+            </div>
+
+            <div className="form-grid form-grid-3">
+              <input
+                type="date"
+                className="input"
+                value={emDate}
+                onChange={(e) => setEmDate(e.target.value)}
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                className="input tabular"
+                placeholder="Amount (₹)"
+                value={emAmountRs}
+                onChange={(e) => setEmAmountRs(e.target.value)}
+              />
+              <div className="row">
+                <input
+                  className="input"
+                  placeholder="Optional label / note"
+                  value={emNote}
+                  onChange={(e) => setEmNote(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    const paise = parseRupeesToPaise(emAmountRs);
+                    if (!paise) return;
+                    onAddEmergency(selectedStaff.id, emDate, paise, emNote.trim());
+                    setEmAmountRs('');
+                    setEmNote('');
+                  }}
                 >
-                  <MessageCircle size={13} /> Send via WhatsApp
-                </a>
-                <a
-                  href={`mailto:${selectedStaff.workEmail}?subject=${encodeURIComponent(
-                    `Offer Letter — ${state.settings.companyName} (${selectedStaff.id})`
-                  )}&body=${encodeURIComponent(offerMessage)}`}
-                  className="btn btn-secondary btn-xs"
-                >
-                  <Mail size={13} /> Send via Email
-                </a>
-                <button type="button" className="btn btn-primary btn-xs" onClick={() => window.print()}>
-                  <Printer size={13} /> Download PDF
+                  <Plus size={14} />
                 </button>
               </div>
             </div>
 
-            <div
-              style={{
-                background: '#FFFFFF',
-                color: '#111827',
-                border: '1.5px solid #3B0764',
-                borderRadius: 12,
-                padding: 18,
-              }}
-              className="stack-sm"
-            >
-              <div
-                style={{
-                  background: '#1E1038',
-                  color: '#FFFFFF',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <img src="/wb-logo.svg" alt="WORLD BUILDING" style={{ height: 42 }} />
-                <div style={{ textAlign: 'right', fontSize: 11, lineHeight: 1.4 }}>
-                  <div style={{ fontWeight: 800 }}>GST: {state.settings.gstNumber}</div>
-                  <div>{state.settings.companyEmail}</div>
-                </div>
-              </div>
-
-              <div className="row-between">
-                <div>
-                  <h3 style={{ margin: '6px 0 2px', color: '#1E1038' }}>OFFER LETTER</h3>
-                  <div style={{ fontSize: 12, color: '#4B5563' }}>
-                    Date: {formatDateDisplay(selectedDate)} · Ref: WB/OL/{selectedStaff.id}
+            {myEmergencies.length === 0 ? (
+              <div className="notice">No emergency amounts recorded for this cycle.</div>
+            ) : (
+              <div className="stack-sm">
+                {myEmergencies.map((em) => (
+                  <div key={em.id} className="surface-alt row-between">
+                    <div>
+                      <div style={{ fontWeight: 700 }} className="tabular">
+                        {formatINR(em.amountPaise)}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {formatDateDisplay(em.date)} · {em.note || 'Emergency advance'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-danger-soft btn-xs"
+                      onClick={() => onDeleteEmergency(em.id)}
+                    >
+                      <Trash2 size={12} />
+                    </button>
                   </div>
-                </div>
-                <img
-                  src={selectedStaff.portraitUrl}
-                  alt={selectedStaff.fullName}
-                  style={{ width: 58, height: 58, borderRadius: 10, objectFit: 'cover', border: '2px solid #4C1D95' }}
-                />
+                ))}
               </div>
-
-              <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-                <p>Dear <strong>{selectedStaff.fullName}</strong> ({selectedStaff.id}),</p>
-                <p>
-                  We are pleased to offer you the position of <strong>{selectedStaff.role}</strong> in the{' '}
-                  <strong>{selectedStaff.department} Department</strong> at{' '}
-                  <strong>{state.settings.companyName}</strong>.
-                </p>
-                <ul>
-                  <li><strong>Day-1 Start / Joining Date:</strong> {formatDateDisplay(selectedStaff.joiningDate)}</li>
-                  <li>
-                    <strong>Training Period:</strong> {selectedStaff.trainingDays || 10} Days (
-                    {selectedStaff.trainingPaid ? 'Paid / Included in salary' : 'Unpaid orientation'})
-                  </li>
-                  <li>
-                    <strong>Monthly Basic Compensation:</strong>{' '}
-                    {formatINR(selectedStaff.monthlyBasicPaise)} + Applicable Incentives
-                  </li>
-                  <li><strong>Official Email:</strong> {state.settings.companyEmail}</li>
-                </ul>
-                <p>Welcome to the WORLD BUILDING team. We look forward to building great success together.</p>
-              </div>
-
-              <div className="row-between" style={{ alignItems: 'flex-end', paddingTop: 10 }}>
-                <div style={{ fontSize: 12 }}>
-                  <div><strong>{state.settings.founderName}</strong></div>
-                  <div style={{ color: '#6B7280' }}>Founder &amp; Proprietor · {state.settings.companyName}</div>
-                </div>
-                <img src="/wb-stamp.svg" alt="World Building Stamp & Signature" style={{ height: 70 }} />
-              </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -627,11 +619,8 @@ export const StaffView: React.FC<StaffViewProps> = ({
           open={salaryModalOpen}
           staff={selectedStaff}
           settings={state.settings}
-          workingDays={daysInMonth}
-          paidDays={Math.max(presentCount + halfDayCount * 0.5, 0)}
-          presentCount={presentCount}
-          absentCount={absentCount}
-          halfDayCount={halfDayCount}
+          autoIncentivePaise={autoIncentivePaise}
+          autoEmergencyPaise={autoEmergencyPaise}
           latestSlip={latestSlip}
           onFinalizeSlip={onFinalizeSalarySlip}
           onRestoreCycle={onRestoreSalaryCycle}

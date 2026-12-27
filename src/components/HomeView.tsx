@@ -261,7 +261,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <input
             className="input"
             style={{ paddingLeft: 36 }}
-            placeholder="Search by Phone, Mobile Model (e.g. Samsung Galaxy M35 5G), or ID (WB001 / VB001)…"
+            placeholder="Search by Phone, Mobile Model (e.g. Samsung Galaxy M35 5G), or ID (WB001)…"
             value={globalSearch}
             onChange={(e) => setGlobalSearch(e.target.value)}
             aria-label="Global staff search"

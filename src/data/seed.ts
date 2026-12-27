@@ -708,6 +708,16 @@ export function createSeedState(): AppState {
       },
     ],
     salarySlips: [],
+    emergencyEntries: [
+      {
+        id: 'em_1',
+        staffId: 'WB001',
+        date: yesterday,
+        amountPaise: 100000,
+        note: 'Emergency advance',
+        createdAtUtc: `${yesterday}T10:00:00.000Z`,
+      },
+    ],
     messages: [
       {
         id: 'msg_1',

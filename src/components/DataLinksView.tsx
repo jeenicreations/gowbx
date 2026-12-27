@@ -9,16 +9,15 @@ import {
   Cake,
   Send,
   ScanFace,
+  MessageCircle,
 } from 'lucide-react';
 import { AppState, StaffMember, StaffMessage } from '../types';
 import {
   addDaysToDateKey,
-  formatDateDisplay,
-  formatINR,
-  getMonthPrefix,
   isBirthdayToday,
   parseBusinessListingsText,
   ParsedListingDraft,
+  toWhatsAppUrl,
 } from '../utils/format';
 
 interface DataLinksViewProps {
@@ -52,7 +51,6 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
   const [openedStaff, setOpenedStaff] = useState<StaffMember | null>(null);
   const [faceVerified, setFaceVerified] = useState(false);
 
-  // Editor lead paste & video count
   const [pasteText, setPasteText] = useState('');
   const [defaultCity, setDefaultCity] = useState('');
   const [defaultCategory, setDefaultCategory] = useState('');
@@ -62,12 +60,9 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
   const [msgCategory, setMsgCategory] = useState<StaffMessage['category']>('General');
 
   const yesterdayKey = addDaysToDateKey(selectedDate, -1);
-  const weekStartKey = addDaysToDateKey(selectedDate, -6);
-  const monthPrefix = getMonthPrefix(selectedDate);
-
   const activeStaff = state.staff.filter((s) => s.active);
 
-  // Yesterday's Top Performer (clean English)
+  // STRICT PRIVACY: Telecallers see ONLY Yesterday's Top Performer in their OWN department (no amounts, no monthly totals, no other staff!)
   const getYesterdayTopTelecaller = (dept: 'IT' | 'Non-IT') => {
     const tcs = state.staff.filter(
       (s) => s.active && s.department === dept && s.role === 'Telecaller'
@@ -75,7 +70,13 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
     let best: { staff: StaffMember; amount: number } | null = null;
     for (const t of tcs) {
       const sum = state.payments
-        .filter((p) => !p.deletedAt && p.date === yesterdayKey && p.staffId === t.id)
+        .filter(
+          (p) =>
+            !p.deletedAt &&
+            p.date === yesterdayKey &&
+            p.staffId === t.id &&
+            p.departmentAtCollection === dept
+        )
         .reduce((a, p) => a + p.amountPaise, 0);
       if (sum > 0 && (!best || sum > best.amount)) {
         best = { staff: t, amount: sum };
@@ -104,10 +105,7 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
     setSubmittedNotice(false);
     setPasteText('');
     setVideoNote('');
-    // Simulate auto face-scan gate unlock
-    window.setTimeout(() => {
-      setFaceVerified(true);
-    }, 900);
+    window.setTimeout(() => setFaceVerified(true), 850);
   };
 
   return (
@@ -115,16 +113,17 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
       <div className="card card-tight">
         <div style={{ fontSize: 15, fontWeight: 800 }}>Personal Data Links (Face-Scan Gated)</div>
         <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
-          Separate from Attendance. Telecallers view read-only Daily/Weekly/Monthly collections.
-          Editors paste Google Data leads &amp; log daily video counts.
+          Telecallers see only Yesterday&apos;s Top Performer from their own department (no monthly totals or company revenue).
+          Editors get Yesterday&apos;s Top Editor, Google Data Paste Box &amp; Video Count.
         </div>
       </div>
 
       <div className="stack-sm">
         {activeStaff.map((s) => {
-          const dataUrl = `${window.location.origin}/?dataToken=${s.dataLinkToken || s.id}`;
+          const dataUrl = `${window.location.origin}/data/${s.id}/${s.dataLinkToken || 'link'}`;
+          const waText = `Hello ${s.fullName} (${s.id}), here is your WORLD BUILDING personal Data Link: ${dataUrl}`;
           return (
-            <div key={s.id} className="staff-row">
+            <div key={s.id} className="staff-row" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div className="staff-row-main">
                 <img src={s.portraitUrl} alt={s.fullName} className="avatar avatar-sm" />
                 <div>
@@ -154,13 +153,23 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                 >
                   <ExternalLink size={12} /> Open
                 </button>
+                <a
+                  className="contact-icon-btn wa"
+                  style={{ width: 28, height: 28 }}
+                  href={toWhatsAppUrl(s.whatsapp || s.phone, waText)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Send Data Link on WhatsApp"
+                  aria-label="Send Data Link on WhatsApp"
+                >
+                  <MessageCircle size={14} />
+                </a>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Face-Scan-Gated Personal Data Modal */}
       {openedStaff && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal-sheet modal-sheet-lg stack">
@@ -173,11 +182,7 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                   {openedStaff.department} · {openedStaff.role}
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-xs"
-                onClick={() => setOpenedStaff(null)}
-              >
+              <button type="button" className="btn btn-secondary btn-xs" onClick={() => setOpenedStaff(null)}>
                 <X size={14} />
               </button>
             </div>
@@ -186,14 +191,11 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
               <div className="card" style={{ textAlign: 'center', padding: 28 }}>
                 <ScanFace size={36} color="var(--accent-text)" />
                 <div style={{ fontWeight: 800, marginTop: 8 }}>Verifying Face Scan…</div>
-                <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
-                  Auto-unlocking your personal workspace
-                </div>
               </div>
             ) : (
               <>
                 <div className="badge badge-green" style={{ width: 'fit-content' }}>
-                  <CheckCircle2 size={12} /> Face Verified — Scoped to {openedStaff.id}
+                  <CheckCircle2 size={12} /> Face Verified — {openedStaff.id}
                 </div>
 
                 {isBirthdayToday(openedStaff.dob, selectedDate) && (
@@ -211,62 +213,33 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                   </div>
                 )}
 
-                {/* TELECALLER READ-ONLY VIEW */}
+                {/* TELECALLER: Strictly ONLY Yesterday's Top Performer from OWN department */}
                 {openedStaff.role === 'Telecaller' && (() => {
-                  const cycleStart = openedStaff.salaryCycleStartDate || `${monthPrefix}-01`;
-                  const mine = state.payments.filter(
-                    (p) => !p.deletedAt && p.staffId === openedStaff.id && p.date >= cycleStart
-                  );
-                  const dailyPaise = mine
-                    .filter((p) => p.date === selectedDate)
-                    .reduce((a, p) => a + p.amountPaise, 0);
-                  const weeklyPaise = mine
-                    .filter((p) => p.date >= weekStartKey && p.date <= selectedDate)
-                    .reduce((a, p) => a + p.amountPaise, 0);
-                  const monthlyPaise = mine
-                    .filter((p) => p.date.startsWith(monthPrefix))
-                    .reduce((a, p) => a + p.amountPaise, 0);
                   const top = getYesterdayTopTelecaller(openedStaff.department);
-
                   return (
-                    <div className="stack-sm">
-                      {top && (
-                        <div className="trophy-card">
-                          <span className="badge badge-gold">
-                            <Trophy size={12} /> Yesterday&apos;s Top Performer ({openedStaff.department})
-                          </span>
-                          <div style={{ fontSize: 13, marginTop: 5 }}>
-                            <strong>{top.staff.fullName}</strong> led yesterday with{' '}
-                            <strong className="tabular">{formatINR(top.amount)}</strong>. Keep pushing!
+                    <div className="trophy-card">
+                      <span className="badge badge-gold">
+                        <Trophy size={12} /> Yesterday&apos;s Top Performer ({openedStaff.department})
+                      </span>
+                      {top ? (
+                        <div className="row" style={{ marginTop: 8, gap: 10 }}>
+                          <img src={top.staff.portraitUrl} alt={top.staff.fullName} className="avatar avatar-sm" />
+                          <div style={{ fontSize: 13 }}>
+                            <strong>{top.staff.fullName}</strong>
+                            {top.staff.nickname ? ` (${top.staff.nickname})` : ''} was the top{' '}
+                            {openedStaff.department} performer yesterday. Great job!
                           </div>
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-muted)' }}>
+                          No top performer recorded for {openedStaff.department} yesterday.
                         </div>
                       )}
-
-                      <div className="kpi-grid">
-                        <div className="kpi-card">
-                          <div className="kpi-label">Daily</div>
-                          <div className="kpi-value tabular" style={{ color: 'var(--accent-text)' }}>
-                            {formatINR(dailyPaise)}
-                          </div>
-                        </div>
-                        <div className="kpi-card">
-                          <div className="kpi-label">Weekly</div>
-                          <div className="kpi-value tabular">{formatINR(weeklyPaise)}</div>
-                        </div>
-                        <div className="kpi-card">
-                          <div className="kpi-label">Monthly</div>
-                          <div className="kpi-value tabular">{formatINR(monthlyPaise)}</div>
-                        </div>
-                      </div>
-                      <div className="notice">
-                        Read-only view · Active cycle starts{' '}
-                        <strong>{formatDateDisplay(cycleStart)}</strong>. Contact owner for corrections.
-                      </div>
                     </div>
                   );
                 })()}
 
-                {/* VIDEO EDITOR VIEW */}
+                {/* VIDEO EDITOR: Yesterday's Top Editor + Google Data Paste Box + Video Count */}
                 {openedStaff.role === 'Video Editor' && (
                   <div className="stack-sm">
                     {yesterdayTopEditor && (
@@ -274,36 +247,25 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                         <span className="badge badge-gold">
                           <Trophy size={12} /> Yesterday&apos;s Top Editor
                         </span>
-                        <div style={{ fontSize: 13, marginTop: 5 }}>
-                          <strong>{yesterdayTopEditor.staff.fullName}</strong> completed{' '}
-                          <strong>{yesterdayTopEditor.count} videos</strong> yesterday!
+                        <div style={{ fontSize: 13, marginTop: 6 }}>
+                          <strong>{yesterdayTopEditor.staff.fullName}</strong> completed the most
+                          videos yesterday (<strong>{yesterdayTopEditor.count} videos</strong>)!
                         </div>
                       </div>
                     )}
 
-                    {/* 1. Google Data Paste Box (auto-submits & hides from editor afterward) */}
                     <div className="card stack-sm">
                       <div className="row" style={{ gap: 6 }}>
                         <ClipboardPaste size={15} color="var(--accent-text)" />
                         <strong style={{ fontSize: 13 }}>Google Data Paste Box</strong>
                       </div>
                       <div className="form-grid form-grid-2">
-                        <input
-                          className="input"
-                          placeholder="Default City (optional)"
-                          value={defaultCity}
-                          onChange={(e) => setDefaultCity(e.target.value)}
-                        />
-                        <input
-                          className="input"
-                          placeholder="Default Category (optional)"
-                          value={defaultCategory}
-                          onChange={(e) => setDefaultCategory(e.target.value)}
-                        />
+                        <input className="input" placeholder="Default City (optional)" value={defaultCity} onChange={(e) => setDefaultCity(e.target.value)} />
+                        <input className="input" placeholder="Default Category (optional)" value={defaultCategory} onChange={(e) => setDefaultCategory(e.target.value)} />
                       </div>
                       <textarea
                         className="textarea telugu"
-                        placeholder="Paste Google business listings here — submitted data goes directly to Owner Editor Data and is hidden from view afterward."
+                        placeholder="Paste Google business listings here — submitted data goes directly to Owner Editor Data."
                         value={pasteText}
                         onChange={(e) => setPasteText(e.target.value)}
                       />
@@ -313,19 +275,8 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                         style={{ width: 'fit-content' }}
                         onClick={() => {
                           if (!pasteText.trim()) return;
-                          const drafts = parseBusinessListingsText(
-                            pasteText,
-                            defaultCity,
-                            defaultCategory
-                          );
-                          onSubmitEditorListings(
-                            openedStaff.id,
-                            selectedDate,
-                            defaultCity,
-                            defaultCategory,
-                            pasteText,
-                            drafts
-                          );
+                          const drafts = parseBusinessListingsText(pasteText, defaultCity, defaultCategory);
+                          onSubmitEditorListings(openedStaff.id, selectedDate, defaultCity, defaultCategory, pasteText, drafts);
                           setPasteText('');
                           setSubmittedNotice(true);
                         }}
@@ -334,17 +285,16 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                       </button>
                       {submittedNotice && (
                         <div className="notice notice-green">
-                          Submitted securely to Owner Editor Data. Content cleared from editor view.
+                          Submitted securely to Owner Editor Data.
                         </div>
                       )}
                     </div>
 
-                    {/* 2. Daily Video Count Self-Entry */}
                     <div className="card stack-sm">
-                      <strong style={{ fontSize: 13 }}>Daily Video Count Self-Entry</strong>
+                      <strong style={{ fontSize: 13 }}>Daily Video Count</strong>
                       <input
                         className="input"
-                        placeholder="Note (e.g. Wedding film, Memorial tribute, Extra revisions)"
+                        placeholder="Note (e.g. Wedding film, Memorial tribute)"
                         value={videoNote}
                         onChange={(e) => setVideoNote(e.target.value)}
                       />
@@ -367,27 +317,17 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                   </div>
                 )}
 
-                {/* Private Message Box */}
                 <div className="surface-alt stack-sm">
-                  <strong style={{ fontSize: 12 }}>Send Private Message to Owner</strong>
+                  <strong style={{ fontSize: 12 }}>Private Message to Owner</strong>
                   <div className="form-grid form-grid-2">
-                    <select
-                      className="select"
-                      value={msgCategory}
-                      onChange={(e) => setMsgCategory(e.target.value as StaffMessage['category'])}
-                    >
+                    <select className="select" value={msgCategory} onChange={(e) => setMsgCategory(e.target.value as StaffMessage['category'])}>
                       <option value="General">General</option>
                       <option value="Absence">Absence Reason</option>
                       <option value="Personal Issue">Personal Issue</option>
                       <option value="Harassment / Report">Harassment / Coworker Report</option>
                     </select>
                     <div className="row">
-                      <input
-                        className="input telugu"
-                        placeholder="Message…"
-                        value={msgText}
-                        onChange={(e) => setMsgText(e.target.value)}
-                      />
+                      <input className="input telugu" placeholder="Message…" value={msgText} onChange={(e) => setMsgText(e.target.value)} />
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"

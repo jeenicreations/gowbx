@@ -4,6 +4,7 @@ import {
   Users,
   ScanFace,
   Database,
+  FileText,
   MapPin,
   MoreHorizontal,
   Moon,
@@ -37,13 +38,14 @@ import { HomeView } from './components/HomeView';
 import { StaffView } from './components/StaffView';
 import { AttendanceView } from './components/AttendanceView';
 import { DataLinksView } from './components/DataLinksView';
+import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { MoreView } from './components/MoreView';
 import { PaymentModal } from './components/PaymentModal';
 import { StaffFormModal } from './components/StaffFormModal';
 import { PasswordModal } from './components/PasswordModal';
 
-const STORAGE_KEY = 'world-building-wb-state-v2';
+const STORAGE_KEY = 'world-building-wb-state-v3';
 
 function loadInitialState(): AppState {
   try {
@@ -689,12 +691,13 @@ export function App() {
   const unreadMessagesCount = state.messages.filter((m) => !m.readByOwner).length;
 
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'home', label: 'Home', icon: <Home size={17} /> },
-    { id: 'staff', label: 'Staff', icon: <Users size={17} /> },
-    { id: 'attendance', label: 'Attendance', icon: <ScanFace size={17} /> },
-    { id: 'data', label: 'Data', icon: <Database size={17} /> },
-    { id: 'gps', label: 'GPS', icon: <MapPin size={17} /> },
-    { id: 'more', label: 'More', icon: <MoreHorizontal size={17} /> },
+    { id: 'home', label: 'Home', icon: <Home size={16} /> },
+    { id: 'staff', label: 'Staff', icon: <Users size={16} /> },
+    { id: 'attendance', label: 'Attend', icon: <ScanFace size={16} /> },
+    { id: 'data', label: 'Data', icon: <Database size={16} /> },
+    { id: 'offers', label: 'Offers', icon: <FileText size={16} /> },
+    { id: 'gps', label: 'GPS', icon: <MapPin size={16} /> },
+    { id: 'more', label: 'More', icon: <MoreHorizontal size={16} /> },
   ];
 
   return (
@@ -833,8 +836,34 @@ export function App() {
             }}
             onFinalizeSalarySlip={handleFinalizeSalarySlip}
             onRestoreSalaryCycle={handleRestoreSalaryCycle}
+            onAddEmergency={(staffId, date, amountPaise, note) => {
+              setState((prev) => ({
+                ...prev,
+                emergencyEntries: [
+                  ...(prev.emergencyEntries || []),
+                  {
+                    id: generateId('em'),
+                    staffId,
+                    date,
+                    amountPaise,
+                    note,
+                    createdAtUtc: new Date().toISOString(),
+                  },
+                ],
+              }));
+              showToast(`Emergency ${formatINR(amountPaise)} synced to Salary Slip`);
+            }}
+            onDeleteEmergency={(id) => {
+              setState((prev) => ({
+                ...prev,
+                emergencyEntries: (prev.emergencyEntries || []).filter((e) => e.id !== id),
+              }));
+              showToast('Emergency entry removed');
+            }}
           />
         )}
+
+        {activeTab === 'offers' && <OfferLettersView state={state} />}
 
         {activeTab === 'attendance' && (
           <AttendanceView

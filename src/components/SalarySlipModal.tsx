@@ -13,11 +13,8 @@ interface SalarySlipModalProps {
   open: boolean;
   staff: StaffMember;
   settings: AppSettings;
-  workingDays: number;
-  paidDays: number;
-  presentCount: number;
-  absentCount: number;
-  halfDayCount: number;
+  autoIncentivePaise: number;
+  autoEmergencyPaise: number;
   latestSlip?: SalarySlipRecord;
   onFinalizeSlip: (slip: Omit<SalarySlipRecord, 'id' | 'finalizedAtUtc'>) => void;
   onRestoreCycle: (staffId: string) => void;
@@ -28,11 +25,8 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
   open,
   staff,
   settings,
-  workingDays,
-  paidDays,
-  presentCount,
-  absentCount,
-  halfDayCount,
+  autoIncentivePaise,
+  autoEmergencyPaise,
   latestSlip,
   onFinalizeSlip,
   onRestoreCycle,
@@ -43,35 +37,18 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
   const [monthLabel, setMonthLabel] = useState(
     new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(new Date())
   );
-  // Owner manually enters salary, incentives, advance/loan (never auto-filled blindly)
-  const [basicRs, setBasicRs] = useState('');
-  const [hraRs, setHraRs] = useState('');
-  const [specialRs, setSpecialRs] = useState('');
-  const [convRs, setConvRs] = useState('');
-  const [incentiveRs, setIncentiveRs] = useState('');
-  const [otRs, setOtRs] = useState('');
-  const [advanceRs, setAdvanceRs] = useState('');
-  const [otherDedRs, setOtherDedRs] = useState('');
+  // ONLY 3 components: Manual Salary, Auto-pulled Incentives, Auto-synced Emergency
+  const [salaryRs, setSalaryRs] = useState('');
   const [dayStartsDate, setDayStartsDate] = useState(today);
-  const [keyNote, setKeyNote] = useState(`Day Starts ${today}`);
+  const [keyNote, setKeyNote] = useState(`Day Starts: ${today}`);
   const [securityCode, setSecurityCode] = useState('');
-  const [nextTapCount, setNextTapCount] = useState(0); // 5-tap confirmation safety
+  const [nextTapCount, setNextTapCount] = useState(0);
   const [error, setError] = useState('');
 
   if (!open) return null;
 
-  const toPaise = (s: string) => Math.max(0, Math.round((Number(s) || 0) * 100));
-  const basicPaise = toPaise(basicRs);
-  const hraPaise = toPaise(hraRs);
-  const specialPaise = toPaise(specialRs);
-  const convPaise = toPaise(convRs);
-  const incentivePaise = toPaise(incentiveRs);
-  const otPaise = toPaise(otRs);
-  const grossPaise = basicPaise + hraPaise + specialPaise + convPaise + incentivePaise + otPaise;
-  const advanceLoanPaise = toPaise(advanceRs);
-  const otherDeductionPaise = toPaise(otherDedRs);
-  const netPayablePaise = Math.max(0, grossPaise - advanceLoanPaise - otherDeductionPaise);
-  const lopDays = Math.max(0, workingDays - paidDays);
+  const salaryPaise = Math.max(0, Math.round((Number(salaryRs) || 0) * 100));
+  const netPayablePaise = Math.max(0, salaryPaise + autoIncentivePaise - autoEmergencyPaise);
 
   const handleConfirmNextTap = async () => {
     setError('');
@@ -86,7 +63,7 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
         return;
       }
     } else if (!securityCode.trim()) {
-      setError('Enter an owner security code / confirmation phrase to finalize.');
+      setError('Enter an owner security code / confirmation phrase.');
       return;
     }
 
@@ -98,19 +75,11 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
         monthLabel,
         paidDate: today,
         dayStartsDate,
-        keyNote: keyNote.trim() || `Day Starts ${dayStartsDate}`,
-        basicPaise,
-        hraPaise,
-        specialAllowancePaise: specialPaise,
-        conveyancePaise: convPaise,
-        incentivePaise,
-        otPaise,
-        advanceLoanPaise,
-        otherDeductionPaise,
+        keyNote: keyNote.trim() || `Day Starts: ${dayStartsDate}`,
+        salaryPaise,
+        incentivePaise: autoIncentivePaise,
+        emergencyPaise: autoEmergencyPaise,
         netPayablePaise,
-        workingDays,
-        paidDays,
-        lopDays,
       });
       setStep('preview');
     }
@@ -122,10 +91,10 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
         <div className="row-between no-print">
           <div>
             <h3 style={{ margin: 0, fontSize: 16 }}>
-              Digital Salary Slip · {staff.fullName} ({staff.id})
+              Salary Slip · {staff.fullName} ({staff.id})
             </h3>
             <div style={{ fontSize: 11, color: 'var(--text-subtle)' }}>
-              Enter exact figures manually before generating PDF &amp; resetting next cycle.
+              Simplified payslip: Salary + Auto Incentives − Emergency only.
             </div>
           </div>
           <button type="button" className="btn btn-secondary btn-xs" onClick={onClose}>
@@ -133,11 +102,10 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
           </button>
         </div>
 
-        {/* Immediate Restore Safety when cycle was finalized */}
         {staff.salaryCycleStartDate && (
           <div className="notice notice-warn row-between no-print" style={{ flexWrap: 'wrap', gap: 6 }}>
             <span>
-              Last finalized: <strong>Day Starts {formatDateDisplay(staff.salaryCycleStartDate)}</strong>
+              Last finalized: <strong>Day Starts: {formatDateDisplay(staff.salaryCycleStartDate)}</strong>
               {latestSlip ? ` (${formatINR(latestSlip.netPayablePaise)})` : ''}
             </span>
             <button
@@ -145,7 +113,7 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
               className="btn btn-secondary btn-xs"
               onClick={() => onRestoreCycle(staff.id)}
             >
-              <RotateCcw size={12} /> Restore to Active Cycle
+              <RotateCcw size={12} /> Restore
             </button>
           </div>
         )}
@@ -158,43 +126,55 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
                 <input className="input" value={monthLabel} onChange={(e) => setMonthLabel(e.target.value)} />
               </div>
               <div className="field">
-                <label>Basic Salary (₹) *</label>
-                <input type="number" min={0} className="input tabular" placeholder="Enter manually" value={basicRs} onChange={(e) => setBasicRs(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>HRA (₹)</label>
-                <input type="number" min={0} className="input tabular" value={hraRs} onChange={(e) => setHraRs(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Special Allowance (₹)</label>
-                <input type="number" min={0} className="input tabular" value={specialRs} onChange={(e) => setSpecialRs(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Conveyance / Medical (₹)</label>
-                <input type="number" min={0} className="input tabular" value={convRs} onChange={(e) => setConvRs(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Bonus / Incentives for {staff.id} (₹)</label>
-                <input type="number" min={0} className="input tabular" value={incentiveRs} onChange={(e) => setIncentiveRs(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Overtime (OT) (₹)</label>
-                <input type="number" min={0} className="input tabular" value={otRs} onChange={(e) => setOtRs(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Salary Advance / Loan Deduction (₹)</label>
-                <input type="number" min={0} className="input tabular" value={advanceRs} onChange={(e) => setAdvanceRs(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Other Deductions (PF/Leave) (₹)</label>
-                <input type="number" min={0} className="input tabular" value={otherDedRs} onChange={(e) => setOtherDedRs(e.target.value)} />
+                <label>Salary (Base Pay ₹) — Enter manually</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input tabular"
+                  placeholder="e.g. 18000"
+                  value={salaryRs}
+                  onChange={(e) => setSalaryRs(e.target.value)}
+                  autoFocus
+                />
               </div>
             </div>
 
-            <div className="surface-alt row-between">
+            <div className="form-grid form-grid-2">
+              <div className="surface-alt">
+                <div style={{ fontSize: 11, color: 'var(--text-subtle)', fontWeight: 700 }}>
+                  INCENTIVES ({staff.id} · AUTO-PULLED)
+                </div>
+                <div className="tabular" style={{ fontSize: 18, fontWeight: 800, color: 'var(--accent-text)' }}>
+                  +{formatINR(autoIncentivePaise)}
+                </div>
+              </div>
+              <div className="surface-alt">
+                <div style={{ fontSize: 11, color: 'var(--text-subtle)', fontWeight: 700 }}>
+                  EMERGENCY (AUTO-SYNCED FROM PROFILE)
+                </div>
+                <div className="tabular" style={{ fontSize: 18, fontWeight: 800, color: 'var(--danger)' }}>
+                  −{formatINR(autoEmergencyPaise)}
+                </div>
+              </div>
+            </div>
+
+            <div className="field">
+              <label>Day Starts (Next cycle start date)</label>
+              <input
+                type="date"
+                className="input"
+                value={dayStartsDate}
+                onChange={(e) => {
+                  setDayStartsDate(e.target.value);
+                  setKeyNote(`Day Starts: ${e.target.value}`);
+                }}
+              />
+            </div>
+
+            <div className="surface-alt row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div>
-                <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>Net Payable Preview</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--accent-text)' }} className="tabular">
+                <div style={{ fontSize: 11, color: 'var(--text-subtle)', fontWeight: 700 }}>NET PAYABLE</div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent-text)' }} className="tabular">
                   {formatINR(netPayablePaise)}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -205,7 +185,14 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStep('preview')}>
                   Preview PDF
                 </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => { setNextTapCount(0); setStep('confirm'); }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setNextTapCount(0);
+                    setStep('confirm');
+                  }}
+                >
                   Done → Finalize
                 </button>
               </div>
@@ -217,26 +204,12 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
           <div className="stack-sm">
             <div className="notice notice-danger">
               <Lock size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-              Finalizing marks this salary paid and sets <strong>Day Starts {formatDateDisplay(dayStartsDate)}</strong>{' '}
-              as the reset date for the next cycle. Tap <strong>Next</strong> 5 times to confirm safely.
+              Confirming sets <strong>Day Starts: {formatDateDisplay(dayStartsDate)}</strong> and resets
+              the employee&apos;s cycle fresh from that date. Tap <strong>Next</strong> 5 times to confirm.
             </div>
-            <div className="form-grid form-grid-2">
-              <div className="field">
-                <label>Day Starts Date (next cycle)</label>
-                <input
-                  type="date"
-                  className="input"
-                  value={dayStartsDate}
-                  onChange={(e) => {
-                    setDayStartsDate(e.target.value);
-                    setKeyNote(`Day Starts ${e.target.value}`);
-                  }}
-                />
-              </div>
-              <div className="field">
-                <label>Key Note</label>
-                <input className="input" value={keyNote} onChange={(e) => setKeyNote(e.target.value)} />
-              </div>
+            <div className="field">
+              <label>Key Note</label>
+              <input className="input" value={keyNote} onChange={(e) => setKeyNote(e.target.value)} />
             </div>
             <div className="field">
               <label>Owner Security Code</label>
@@ -264,11 +237,11 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
           <div className="stack-sm">
             <div className="row-between no-print">
               <span className="badge badge-green">
-                <CheckCircle2 size={12} /> Payslip Ready
+                <CheckCircle2 size={12} /> Salary Slip Ready
               </span>
               <div className="row" style={{ gap: 6 }}>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStep('entry')}>
-                  Edit figures
+                  Edit
                 </button>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}>
                   <Printer size={14} /> Download / Print PDF
@@ -276,14 +249,12 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
               </div>
             </div>
 
-            {/* Official Printable Payslip */}
             <div
               style={{
                 background: '#FFFFFF',
                 color: '#111827',
                 border: '1.5px solid #3B0764',
                 borderRadius: 12,
-                overflow: 'hidden',
                 padding: 16,
               }}
               className="stack-sm"
@@ -316,77 +287,46 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
                 <img
                   src={staff.portraitUrl}
                   alt={staff.fullName}
-                  style={{ width: 54, height: 54, borderRadius: 10, objectFit: 'cover', border: '2px solid #4C1D95' }}
+                  style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover', border: '2px solid #4C1D95' }}
                 />
               </div>
 
               <div className="form-grid form-grid-2" style={{ fontSize: 12 }}>
                 <div><strong>Name:</strong> {staff.fullName}</div>
                 <div><strong>Employee ID:</strong> {staff.id}</div>
-                <div><strong>Designation:</strong> {staff.role}</div>
                 <div><strong>Department:</strong> {staff.department}</div>
-                <div><strong>Date of Joining:</strong> {formatDateDisplay(staff.joiningDate)}</div>
-                <div><strong>PAN:</strong> {staff.panNumber || '—'}</div>
+                <div><strong>Role:</strong> {staff.role}</div>
                 <div><strong>Bank:</strong> {staff.bankName || '—'} ({staff.bankBranch || '—'})</div>
                 <div><strong>A/C &amp; IFSC:</strong> {staff.bankAccountNo || '—'} / {staff.bankIfsc || '—'}</div>
               </div>
 
-              <div style={{ fontSize: 11, background: '#F3F4F6', padding: '6px 10px', borderRadius: 6 }}>
-                <strong>Attendance Summary:</strong> Working Days: {workingDays} · Paid Days: {paidDays} ·
-                LOP: {lopDays} · Present: {presentCount} · Absent: {absentCount} · Half-Day: {halfDayCount}
-              </div>
-
-              <table className="data-table" style={{ fontSize: 12 }}>
+              <table className="data-table" style={{ fontSize: 13 }}>
                 <thead>
                   <tr>
-                    <th>Earnings</th>
-                    <th style={{ textAlign: 'right' }}>Amount</th>
-                    <th>Deductions</th>
+                    <th>Component</th>
                     <th style={{ textAlign: 'right' }}>Amount</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td>Basic Salary</td>
-                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(basicPaise)}</td>
-                    <td>Salary Advance / Loan</td>
-                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(advanceLoanPaise)}</td>
+                    <td>Salary (Base Pay)</td>
+                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(salaryPaise)}</td>
                   </tr>
                   <tr>
-                    <td>HRA</td>
-                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(hraPaise)}</td>
-                    <td>Other Deductions</td>
-                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(otherDeductionPaise)}</td>
+                    <td>Incentives ({staff.id})</td>
+                    <td style={{ textAlign: 'right', color: '#0E7A55' }} className="tabular">
+                      +{formatINR(autoIncentivePaise)}
+                    </td>
                   </tr>
                   <tr>
-                    <td>Special Allowance</td>
-                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(specialPaise)}</td>
-                    <td></td>
-                    <td></td>
+                    <td>Emergency (Advance / Deduction)</td>
+                    <td style={{ textAlign: 'right', color: '#B42318' }} className="tabular">
+                      −{formatINR(autoEmergencyPaise)}
+                    </td>
                   </tr>
-                  <tr>
-                    <td>Conveyance / Medical</td>
-                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(convPaise)}</td>
-                    <td></td>
-                    <td></td>
-                  </tr>
-                  <tr>
-                    <td><strong>Incentive ({staff.id})</strong></td>
-                    <td style={{ textAlign: 'right', color: '#0E7A55' }} className="tabular"><strong>{formatINR(incentivePaise)}</strong></td>
-                    <td></td>
-                    <td></td>
-                  </tr>
-                  <tr>
-                    <td>Overtime (OT)</td>
-                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(otPaise)}</td>
-                    <td></td>
-                    <td></td>
-                  </tr>
-                  <tr style={{ fontWeight: 800, background: '#F9FAFB' }}>
-                    <td>Gross Earnings</td>
-                    <td style={{ textAlign: 'right' }} className="tabular">{formatINR(grossPaise)}</td>
-                    <td>Net Payable</td>
-                    <td style={{ textAlign: 'right', color: '#1E1038', fontSize: 14 }} className="tabular">
+                  <tr style={{ fontWeight: 800, background: '#F9FAFB', fontSize: 15 }}>
+                    <td>Net Payable Salary</td>
+                    <td style={{ textAlign: 'right', color: '#1E1038' }} className="tabular">
                       {formatINR(netPayablePaise)}
                     </td>
                   </tr>
@@ -396,6 +336,9 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
               <div style={{ fontSize: 12 }}>
                 <strong>Amount in Words:</strong> {numberToIndianWords(netPayablePaise / 100)}
               </div>
+              <div style={{ fontSize: 12, color: '#4B5563' }}>
+                <strong>Day Starts:</strong> {formatDateDisplay(dayStartsDate)}
+              </div>
 
               <div className="row-between" style={{ alignItems: 'flex-end', paddingTop: 8 }}>
                 <div style={{ fontSize: 11, color: '#6B7280' }}>
@@ -403,7 +346,7 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
                   <div>This is a computer-generated payslip.</div>
                 </div>
                 <div style={{ textAlign: 'center' }}>
-                  <img src="/wb-stamp.svg" alt="World Building Proprietor Stamp & Signature" style={{ height: 68 }} />
+                  <img src="/wb-stamp.svg" alt="World Building Stamp & Signature" style={{ height: 68 }} />
                   <div style={{ fontSize: 10, fontWeight: 700, color: '#1E40AF' }}>Authorised Signatory</div>
                 </div>
               </div>

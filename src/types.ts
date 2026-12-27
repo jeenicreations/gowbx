@@ -46,25 +46,26 @@ export type DegreeStream =
 
 export type ThemeMode = 'wb-light' | 'cred-dark';
 
+export interface EmergencyEntry {
+  id: string;
+  staffId: string;
+  date: string; // YYYY-MM-DD
+  amountPaise: number;
+  note: string;
+  createdAtUtc: string;
+}
+
 export interface SalarySlipRecord {
   id: string;
   staffId: string;
   monthLabel: string; // e.g. "December 2026"
   paidDate: string; // YYYY-MM-DD
-  dayStartsDate: string; // Next cycle start date (e.g., 24th)
+  dayStartsDate: string; // Next cycle start date
   keyNote: string;
-  basicPaise: number;
-  hraPaise: number;
-  specialAllowancePaise: number;
-  conveyancePaise: number;
-  incentivePaise: number;
-  otPaise: number;
-  advanceLoanPaise: number;
-  otherDeductionPaise: number;
+  salaryPaise: number; // Base salary entered manually
+  incentivePaise: number; // Auto-pulled from telecaller incentive tracker
+  emergencyPaise: number; // Auto-synced from employee Emergency tab
   netPayablePaise: number;
-  workingDays: number;
-  paidDays: number;
-  lopDays: number;
   finalizedAtUtc: string;
   restoredAtUtc?: string;
 }
@@ -334,6 +335,7 @@ export interface AppState {
   leadBatches: LeadBatch[];
   businessListings: BusinessListing[];
   salarySlips: SalarySlipRecord[];
+  emergencyEntries: EmergencyEntry[];
   messages: StaffMessage[];
   leadership: LeadershipMember[];
   trash: TrashRecord[];
@@ -341,7 +343,7 @@ export interface AppState {
   settings: AppSettings;
 }
 
-export type ActiveTab = 'home' | 'staff' | 'attendance' | 'data' | 'gps' | 'more';
+export type ActiveTab = 'home' | 'staff' | 'attendance' | 'data' | 'offers' | 'gps' | 'more';
 export type MoreSection =
   | 'menu'
   | 'editor-data'

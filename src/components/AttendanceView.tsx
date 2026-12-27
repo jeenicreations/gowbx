@@ -9,6 +9,7 @@ import {
   ScanFace,
   Cake,
   Send,
+  MessageCircle,
 } from 'lucide-react';
 import { AppState, Department, StaffMember, StaffMessage } from '../types';
 import {
@@ -17,6 +18,7 @@ import {
   formatDuration,
   formatTimeIST,
   isBirthdayToday,
+  toWhatsAppUrl,
 } from '../utils/format';
 
 interface AttendanceViewProps {
@@ -225,7 +227,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             onClick={() => setMode('vb-kiosk')}
           >
             <ScanFace size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-            Owner / VB Attendance
+            WB Attendance
           </button>
         </div>
 
@@ -248,7 +250,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         <div className="card stack">
           <div className="row-between">
             <div>
-              <strong style={{ fontSize: 15 }}>VB Attendance — Continuous Kiosk</strong>
+              <strong style={{ fontSize: 15 }}>WB Attendance — Continuous Kiosk</strong>
               <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
                 Staff walk up one by one, scan face, log Check-In/Out automatically, and reset for the next employee.
               </div>
@@ -365,7 +367,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               const branch = rec?.checkInBranchId
                 ? state.settings.branches.find((b) => b.id === rec.checkInBranchId)?.name
                 : undefined;
-              const personalUrl = `${window.location.origin}/?attendance=${s.personalLinkToken || s.id}`;
+              const personalUrl = `${window.location.origin}/attendance/${s.id}/${s.personalLinkToken || 'link'}`;
+              const waMessage = `Hello ${s.fullName} (${s.id}),\nPlease open your WORLD BUILDING personal self-attendance link on your phone to check in / out:\n${personalUrl}`;
 
               return (
                 <div key={s.id} className="card stack-sm">
@@ -421,8 +424,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     </div>
                   )}
 
-                  {/* Strictly Copy Link & Open — Revoke button removed */}
-                  <div className="row-wrap" style={{ gap: 6 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-subtle)', wordBreak: 'break-all' }}>
+                    {personalUrl}
+                  </div>
+                  {/* 3 inline actions: Copy Link | Open | WhatsApp (NO Revoke button) */}
+                  <div className="row-wrap" style={{ gap: 6, alignItems: 'center' }}>
                     <button
                       type="button"
                       className="btn btn-secondary btn-xs"
@@ -437,6 +443,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     >
                       <ExternalLink size={12} /> Open
                     </button>
+                    <a
+                      className="contact-icon-btn wa"
+                      style={{ width: 28, height: 28 }}
+                      href={toWhatsAppUrl(s.whatsapp || s.phone, waMessage)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Send Attendance Link to ${s.fullName} on WhatsApp`}
+                      aria-label="Share on WhatsApp"
+                    >
+                      <MessageCircle size={14} />
+                    </a>
                   </div>
                 </div>
               );
