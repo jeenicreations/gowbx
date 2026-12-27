@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, MapPin, Cake } from 'lucide-react';
+import { CheckCircle2, MapPin, Cake, ArrowRight } from 'lucide-react';
 import { AppState, StaffMember } from '../types';
-import { checkGeofence, formatDateDisplay, isBirthdayToday } from '../utils/format';
+import {
+  checkGeofence,
+  formatDateDisplay,
+  formatTimeIST,
+  isBirthdayToday,
+} from '../utils/format';
 
 interface DirectAttendancePageProps {
   staff: StaffMember;
@@ -58,7 +63,7 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
         setBranchLabel(branch.name);
         const res = onRecordPunch(staff.id, today, branch.id, lat, lng, acc, snapshot);
         setDone(res.ok);
-        setStatusMsg(res.ok ? 'Attendance is Done' : res.message);
+        setStatusMsg(res.ok ? "Your attendance is done. Let's do work." : res.message);
       };
 
       if (navigator.geolocation) {
@@ -83,13 +88,13 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
           streamRef.current = stream;
           if (videoRef.current) videoRef.current.srcObject = stream;
           setStatusMsg('Look into the camera — auto-capturing…');
-          timer = window.setTimeout(captureAndSubmit, 1400);
+          timer = window.setTimeout(captureAndSubmit, 1300);
         })
         .catch(() => {
-          timer = window.setTimeout(captureAndSubmit, 1100);
+          timer = window.setTimeout(captureAndSubmit, 1000);
         });
     } else {
-      timer = window.setTimeout(captureAndSubmit, 1100);
+      timer = window.setTimeout(captureAndSubmit, 1000);
     }
 
     return () => {
@@ -99,6 +104,11 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [staff.id]);
+
+  const attRec = state.attendance.find(
+    (a) => !a.deletedAt && a.staffId === staff.id && a.date === today
+  );
+  const dataLinkUrl = `/data/${staff.id}/${staff.dataLinkToken || staff.id}`;
 
   return (
     <div className="scanner-overlay" role="main">
@@ -144,22 +154,43 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
         </div>
       </div>
 
-      <div className="stack-sm" style={{ textAlign: 'center', maxWidth: 420, margin: '0 auto', width: '100%' }}>
+      <div
+        className="stack-sm"
+        style={{ textAlign: 'center', maxWidth: 420, margin: '0 auto', width: '100%' }}
+      >
+        {done && (
+          <div style={{ fontSize: 15, fontWeight: 800, color: '#ffffff' }}>
+            {staff.fullName}
+          </div>
+        )}
         <div
           style={{
-            fontSize: 19,
+            fontSize: 18,
             fontWeight: 800,
             color: done ? '#4ade80' : '#f9fafb',
           }}
         >
-          {done && <CheckCircle2 size={22} style={{ verticalAlign: 'middle', marginRight: 6 }} />}
+          {done && <CheckCircle2 size={24} style={{ verticalAlign: 'middle', marginRight: 6 }} />}
           {statusMsg}
+        </div>
+        <div style={{ fontSize: 12, color: '#cbd5e1' }}>
+          Check-In: <strong>{formatTimeIST(attRec?.checkInUtc)}</strong> · Check-Out:{' '}
+          <strong>{formatTimeIST(attRec?.checkOutUtc)}</strong>
         </div>
         {branchLabel && (
           <div style={{ fontSize: 12, color: '#cbd5e1' }}>
             <MapPin size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
             {branchLabel} · {staff.department} · {staff.role}
           </div>
+        )}
+        {done && (
+          <a
+            href={dataLinkUrl}
+            className="btn btn-primary"
+            style={{ marginTop: 6, textDecoration: 'none' }}
+          >
+            Check Your Data <ArrowRight size={15} />
+          </a>
         )}
       </div>
     </div>

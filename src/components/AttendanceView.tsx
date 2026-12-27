@@ -209,9 +209,44 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       )
     : undefined;
 
+  const attendedTodayIds = new Set(
+    state.attendance
+      .filter((a) => !a.deletedAt && a.date === selectedDate && Boolean(a.checkInUtc))
+      .map((a) => a.staffId)
+  );
+  const itAttendedCount = state.staff.filter(
+    (s) => s.active && s.department === 'IT' && attendedTodayIds.has(s.id)
+  ).length;
+  const nonItAttendedCount = state.staff.filter(
+    (s) => s.active && s.department === 'Non-IT' && attendedTodayIds.has(s.id)
+  ).length;
+  const bothAttendedCount = itAttendedCount + nonItAttendedCount;
+
   return (
     <div className="stack">
-      {/* Top Switcher: Personal Attendance Links | Owner / VB Attendance Kiosk */}
+      {/* Live Owner Attendance Counter Summary Bar */}
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-label">IT Attended</div>
+          <div className="kpi-value tabular" style={{ color: 'var(--badge-it-text)' }}>
+            {itAttendedCount}
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Non-IT Attended</div>
+          <div className="kpi-value tabular" style={{ color: 'var(--badge-nonit-text)' }}>
+            {nonItAttendedCount}
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">BOTH (Combined)</div>
+          <div className="kpi-value tabular" style={{ color: 'var(--accent-text)' }}>
+            {bothAttendedCount}
+          </div>
+        </div>
+      </div>
+
+      {/* Top Switcher: Personal Attendance Links | Owner / WB Attendance Kiosk */}
       <div className="card card-tight row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div className="seg-group">
           <button
@@ -610,6 +645,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           </div>
 
           <div className="stack-sm" style={{ maxWidth: 420, margin: '0 auto', width: '100%', textAlign: 'center' }}>
+            {scanDone && (
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#ffffff' }}>
+                {personalStaff.fullName}
+              </div>
+            )}
             <div
               style={{
                 fontSize: 16,
@@ -618,12 +658,21 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               }}
             >
               {scanDone && <CheckCircle2 size={20} style={{ verticalAlign: 'middle', marginRight: 6 }} />}
-              {scanStatusMsg}
+              {scanDone ? "Your attendance is done. Let's do work." : scanStatusMsg}
             </div>
             {scanDone && (
-              <button type="button" className="btn btn-primary" onClick={() => setScannerOpen(false)}>
-                Done
-              </button>
+              <div className="row" style={{ justifyContent: 'center', gap: 8 }}>
+                <a
+                  href={`/data/${personalStaff.id}/${personalStaff.dataLinkToken || personalStaff.id}`}
+                  className="btn btn-primary"
+                  style={{ textDecoration: 'none' }}
+                >
+                  Check Your Data
+                </a>
+                <button type="button" className="btn btn-topbar" onClick={() => setScannerOpen(false)}>
+                  Done
+                </button>
+              </div>
             )}
           </div>
         </div>

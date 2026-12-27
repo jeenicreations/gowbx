@@ -685,7 +685,22 @@ export function App() {
   };
 
   const handleCopyText = (text: string, label: string) => {
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(() => {});
+    if (!text) return;
+    const fallbackCopy = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
     showToast(`Copied ${label}`);
   };
 
@@ -705,6 +720,71 @@ export function App() {
           state={state}
           today={selectedDate}
           onRecordPunch={handleRecordPunch}
+        />
+      );
+    }
+  }
+
+  // Direct route support for /data/<staff-id>/<token>
+  const dataRouteMatch = window.location.pathname.match(/^\/data\/([^/]+)\/?([^/]*)$/);
+  if (dataRouteMatch) {
+    const routeStaffId = decodeURIComponent(dataRouteMatch[1]).toUpperCase();
+    const matchedStaff =
+      state.staff.find((s) => s.active && s.id.toUpperCase() === routeStaffId) ||
+      state.staff[0];
+    if (matchedStaff) {
+      return (
+        <DataLinksView
+          state={state}
+          selectedDate={selectedDate}
+          initialOpenedStaff={matchedStaff}
+          standaloneMode
+          onCopyText={handleCopyText}
+          onSubmitEditorListings={(
+            editorStaffId,
+            date,
+            defaultCity,
+            defaultCategory,
+            rawText,
+            drafts
+          ) => {
+            const batchId = generateId('batch');
+            const nowIso = new Date().toISOString();
+            const distinctPhones = new Set(
+              drafts.map((d) => normalizeIndianPhone(d.phone)).filter(Boolean)
+            ).size;
+            setState((prev) => ({
+              ...prev,
+              leadBatches: [
+                {
+                  id: batchId,
+                  date,
+                  editorStaffId,
+                  defaultCity,
+                  defaultCategory,
+                  rawText,
+                  listingCount: drafts.length,
+                  distinctPhoneCount: distinctPhones,
+                  idempotencyKey: generateId('idem'),
+                  serverTimestamp: nowIso,
+                },
+                ...prev.leadBatches,
+              ],
+              businessListings: [
+                ...drafts.map((d) => ({
+                  id: generateId('bl'),
+                  batchId,
+                  date,
+                  editorStaffId,
+                  ...d,
+                  serverTimestamp: nowIso,
+                })),
+                ...prev.businessListings,
+              ],
+            }));
+          }}
+          onAddEditorWork={handleAddEditorWork}
+          onSendMessage={handleSendMessage}
         />
       );
     }
