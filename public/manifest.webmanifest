@@ -1,0 +1,17 @@
+{
+  "name": "Wall Building — Staff & Collections",
+  "short_name": "Wall Building",
+  "description": "Mobile-first staff attendance, live GPS, daily work, and collections app with WB001 sequential IDs.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0B3D2E",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
