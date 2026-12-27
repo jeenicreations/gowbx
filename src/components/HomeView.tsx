@@ -8,6 +8,8 @@ import {
   Trash2,
   X,
   Calendar,
+  Search,
+  Cake,
 } from 'lucide-react';
 import {
   AppState,
@@ -19,9 +21,11 @@ import {
   addDaysToDateKey,
   formatDateDisplay,
   formatINR,
+  formatStaffId,
   formatTimeIST,
   getMonthPrefix,
   getYearPrefix,
+  isBirthdayToday,
   isValidHttpsUrl,
 } from '../utils/format';
 
@@ -29,9 +33,16 @@ interface HomeViewProps {
   state: AppState;
   selectedDate: string;
   onChangeDate: (date: string) => void;
-  deptFilter: 'All' | Department;
-  onChangeDeptFilter: (dept: 'All' | Department) => void;
+  deptFilter: 'BOTH' | Department;
+  onChangeDeptFilter: (dept: 'BOTH' | Department) => void;
   onOpenAddStaff: () => void;
+  onQuickAddTelecaller: (payload: {
+    customId?: string;
+    fullName: string;
+    nickname: string;
+    nicknamePhones: string[];
+    department: Department;
+  }) => void;
   onOpenAddPayment: (staffId?: string) => void;
   onOpenEditPayment: (entry: PaymentEntry) => void;
   onRequestDeletePayment: (entry: PaymentEntry) => void;
@@ -50,6 +61,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   deptFilter,
   onChangeDeptFilter,
   onOpenAddStaff,
+  onQuickAddTelecaller,
   onOpenAddPayment,
   onOpenEditPayment,
   onRequestDeletePayment,
@@ -61,7 +73,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenEditorData,
 }) => {
   const [roleView, setRoleView] = useState<'Telecallers' | 'Developers' | 'Editors'>('Telecallers');
+  const [globalSearch, setGlobalSearch] = useState('');
   const [detailStaffId, setDetailStaffId] = useState<string | null>(null);
+
+  // Quick Add Telecaller modal state
+  const [tcModalOpen, setTcModalOpen] = useState(false);
+  const [tcId, setTcId] = useState('');
+  const [tcName, setTcName] = useState('');
+  const [tcNickname, setTcNickname] = useState('');
+  const [tcPhones, setTcPhones] = useState<string[]>(['']);
+  const [tcDept, setTcDept] = useState<Department>('IT');
 
   // Quick editor work state
   const [editorCustomQty, setEditorCustomQty] = useState<Record<string, string>>({});
@@ -77,28 +98,56 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [state.payments]
   );
 
+  const monthPrefix = getMonthPrefix(selectedDate);
+  const yearPrefix = getYearPrefix(selectedDate);
+
+  // Global top search results (Phone, Nickname Phone, Device Brand/Series/Model, ID, Name)
+  const searchMatches = useMemo(() => {
+    const q = globalSearch.trim().toLowerCase();
+    if (!q) return [];
+    const altIdQuery = q.startsWith('vb') ? 'wb' + q.slice(2) : q;
+    return state.staff.filter((s) => {
+      if (!s.active) return false;
+      const device = `${s.phoneBrand} ${s.phoneBrandCustom} ${s.phoneSeries} ${s.phoneModel}`.toLowerCase();
+      const phones = [s.phone, s.secondPhone, s.whatsapp, ...(s.nicknamePhones || [])]
+        .join(' ')
+        .toLowerCase();
+      return (
+        s.id.toLowerCase().includes(q) ||
+        s.id.toLowerCase().includes(altIdQuery) ||
+        s.fullName.toLowerCase().includes(q) ||
+        s.nickname.toLowerCase().includes(q) ||
+        phones.includes(q) ||
+        device.includes(q)
+      );
+    });
+  }, [state.staff, globalSearch]);
+
+  // Birthday staff today
+  const birthdayStaff = useMemo(
+    () => state.staff.filter((s) => s.active && isBirthdayToday(s.dob, selectedDate)),
+    [state.staff, selectedDate]
+  );
+
   // Revenue KPIs strictly from real payments using integer paise
   const kpis = useMemo(() => {
-    const monthPrefix = getMonthPrefix(selectedDate);
-    const yearPrefix = getYearPrefix(selectedDate);
     let dayPaise = 0;
     let monthPaise = 0;
     let yearPaise = 0;
 
     for (const p of livePayments) {
-      if (deptFilter !== 'All' && p.departmentAtCollection !== deptFilter) continue;
+      if (deptFilter !== 'BOTH' && p.departmentAtCollection !== deptFilter) continue;
       if (p.date === selectedDate) dayPaise += p.amountPaise;
       if (p.date.startsWith(monthPrefix)) monthPaise += p.amountPaise;
       if (p.date.startsWith(yearPrefix)) yearPaise += p.amountPaise;
     }
     return { dayPaise, monthPaise, yearPaise };
-  }, [livePayments, selectedDate, deptFilter]);
+  }, [livePayments, selectedDate, deptFilter, monthPrefix, yearPrefix]);
 
-  // Yesterday's recognition per department (supports positive ties, no winner for zero)
+  // Yesterday's recognition per department in CLEAN ENGLISH
   const yesterdayKey = addDaysToDateKey(selectedDate, -1);
   const recognition = useMemo(() => {
-    const depts: Department[] =
-      deptFilter === 'All' ? ['IT', 'Non-IT'] : [deptFilter];
+    const depts: Department[] = deptFilter === 'BOTH' ? ['IT', 'Non-IT'] : [deptFilter];
 
     return depts.map((dept) => {
       const deptTelecallers = state.staff.filter(
@@ -106,7 +155,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       );
       const totals = deptTelecallers.map((t) => {
         const sum = livePayments
-          .filter((p) => p.date === yesterdayKey && p.staffId === t.id && p.departmentAtCollection === dept)
+          .filter(
+            (p) =>
+              p.date === yesterdayKey &&
+              p.staffId === t.id &&
+              p.departmentAtCollection === dept
+          )
           .reduce((acc, p) => acc + p.amountPaise, 0);
         return { staff: t, amountPaise: sum };
       });
@@ -121,36 +175,72 @@ export const HomeView: React.FC<HomeViewProps> = ({
     });
   }, [state.staff, livePayments, yesterdayKey, deptFilter]);
 
-  // Telecallers vertical list (include zero-collection rows, sort desc by daily amount, tie-break by ID)
+  // Telecallers list with Today's Collection, Multi-Day Cumulative Total, and Monthly Total
   const telecallerRows = useMemo(() => {
     const activeTelecallers = state.staff.filter(
       (s) =>
         s.active &&
         s.role === 'Telecaller' &&
-        (deptFilter === 'All' || s.department === deptFilter)
+        (deptFilter === 'BOTH' || s.department === deptFilter)
     );
     return activeTelecallers
       .map((t) => {
-        const entries = livePayments.filter(
+        const cycleStart = t.salaryCycleStartDate || `${monthPrefix}-01`;
+        const dayEntries = livePayments.filter(
           (p) => p.date === selectedDate && p.staffId === t.id
         );
-        const totalPaise = entries.reduce((acc, p) => acc + p.amountPaise, 0);
-        return { staff: t, entries, totalPaise };
+        const dayTotalPaise = dayEntries.reduce((acc, p) => acc + p.amountPaise, 0);
+
+        const monthEntries = livePayments.filter(
+          (p) =>
+            p.staffId === t.id &&
+            p.date.startsWith(monthPrefix) &&
+            p.date >= cycleStart
+        );
+        const monthTotalPaise = monthEntries.reduce((acc, p) => acc + p.amountPaise, 0);
+
+        const distinctDays = new Set(
+          monthEntries.filter((p) => p.date <= selectedDate).map((p) => p.date)
+        ).size;
+        const multiDayTotalPaise = monthEntries
+          .filter((p) => p.date <= selectedDate)
+          .reduce((acc, p) => acc + p.amountPaise, 0);
+
+        return {
+          staff: t,
+          entries: dayEntries,
+          dayTotalPaise,
+          multiDayTotalPaise,
+          distinctDays,
+          monthTotalPaise,
+        };
       })
       .sort((a, b) => {
-        if (b.totalPaise !== a.totalPaise) return b.totalPaise - a.totalPaise;
+        if (b.dayTotalPaise !== a.dayTotalPaise) return b.dayTotalPaise - a.dayTotalPaise;
         return a.staff.id.localeCompare(b.staff.id);
       });
-  }, [state.staff, livePayments, selectedDate, deptFilter]);
+  }, [state.staff, livePayments, selectedDate, deptFilter, monthPrefix]);
 
   const developers = useMemo(
-    () => state.staff.filter((s) => s.active && s.role === 'Software Developer'),
-    [state.staff]
+    () =>
+      state.staff.filter(
+        (s) =>
+          s.active &&
+          s.role === 'Software Developer' &&
+          (deptFilter === 'BOTH' || s.department === deptFilter)
+      ),
+    [state.staff, deptFilter]
   );
 
   const editors = useMemo(
-    () => state.staff.filter((s) => s.active && s.role === 'Video Editor'),
-    [state.staff]
+    () =>
+      state.staff.filter(
+        (s) =>
+          s.active &&
+          s.role === 'Video Editor' &&
+          (deptFilter === 'BOTH' || s.department === deptFilter)
+      ),
+    [state.staff, deptFilter]
   );
 
   const detailStaff: StaffMember | undefined = detailStaffId
@@ -164,18 +254,102 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="stack">
-      {/* Owner Controls Bar */}
+      {/* Global Top Search Bar */}
+      <div className="card card-tight" style={{ position: 'relative' }}>
+        <div className="row" style={{ position: 'relative' }}>
+          <Search size={16} style={{ position: 'absolute', left: 11, color: 'var(--text-subtle)' }} />
+          <input
+            className="input"
+            style={{ paddingLeft: 36 }}
+            placeholder="Search by Phone, Mobile Model (e.g. Samsung Galaxy M35 5G), or ID (WB001 / VB001)…"
+            value={globalSearch}
+            onChange={(e) => setGlobalSearch(e.target.value)}
+            aria-label="Global staff search"
+          />
+          {globalSearch && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs"
+              onClick={() => setGlobalSearch('')}
+              aria-label="Clear search"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+        {globalSearch.trim() && (
+          <div className="stack-sm" style={{ marginTop: 8 }}>
+            {searchMatches.length === 0 ? (
+              <div className="notice">No employee matched &ldquo;{globalSearch}&rdquo;.</div>
+            ) : (
+              searchMatches.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className="staff-row"
+                  style={{ width: '100%', textAlign: 'left', border: '1px solid var(--border)' }}
+                  onClick={() => {
+                    setGlobalSearch('');
+                    onOpenStaffProfile(m.id);
+                  }}
+                >
+                  <div className="staff-row-main">
+                    <img src={m.portraitUrl} alt={m.fullName} className="avatar avatar-sm" />
+                    <div>
+                      <div className="staff-name">
+                        {m.fullName} <span className="badge badge-neutral">{m.id}</span>
+                      </div>
+                      <div className="staff-meta">
+                        <span>{m.phone}</span>
+                        <span>· {m.phoneBrand} {m.phoneModel}</span>
+                        <span className={`badge ${m.department === 'IT' ? 'badge-it' : 'badge-nonit'}`}>
+                          {m.department}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <span className="badge badge-green">Open Profile</span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Birthday Wishes Banner */}
+      {birthdayStaff.map((b) => (
+        <div
+          key={b.id}
+          className="notice"
+          style={{
+            background: 'linear-gradient(90deg, rgba(124,58,237,0.12), rgba(212,175,55,0.16))',
+            borderColor: 'rgba(124,58,237,0.35)',
+            color: 'var(--text)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <Cake size={18} color="#7c3aed" />
+          <div style={{ fontSize: 13 }}>
+            <strong>Wish you a Happy Birthday, {b.fullName}!</strong> From World Building — Wishing
+            you a wonderful day ahead!
+          </div>
+        </div>
+      ))}
+
+      {/* Owner Controls Bar: IT | Non-IT | BOTH */}
       <div className="card card-tight">
         <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div className="seg-group" role="tablist" aria-label="Department filter">
-            {(['All', 'IT', 'Non-IT'] as const).map((d) => (
+            {(['BOTH', 'IT', 'Non-IT'] as const).map((d) => (
               <button
                 key={d}
                 type="button"
                 className={`seg-btn ${deptFilter === d ? 'active' : ''}`}
                 onClick={() => onChangeDeptFilter(d)}
               >
-                {d === 'All' ? 'All teams' : d}
+                {d}
               </button>
             ))}
           </div>
@@ -192,6 +366,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 aria-label="Business date (Asia/Kolkata)"
               />
             </div>
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() => {
+                setTcDept(deptFilter === 'Non-IT' ? 'Non-IT' : 'IT');
+                setTcId('');
+                setTcName('');
+                setTcNickname('');
+                setTcPhones(['']);
+                setTcModalOpen(true);
+              }}
+            >
+              <Plus size={14} /> Add Telecaller
+            </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenAddStaff}>
               <UserPlus size={14} /> Add staff
             </button>
@@ -202,7 +390,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* Revenue KPIs (Integer paise, Indian grouping) */}
+      {/* Revenue KPIs */}
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">Day · {formatDateDisplay(selectedDate).slice(0, 6)}</div>
@@ -211,22 +399,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Month ({getMonthPrefix(selectedDate)})</div>
+          <div className="kpi-label">Month ({monthPrefix})</div>
           <div className="kpi-value tabular">{formatINR(kpis.monthPaise)}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Year ({getYearPrefix(selectedDate)})</div>
+          <div className="kpi-label">Year ({yearPrefix})</div>
           <div className="kpi-value tabular">{formatINR(kpis.yearPaise)}</div>
         </div>
       </div>
 
-      {/* Yesterday's Recognition Card */}
+      {/* Yesterday's Recognition Card (Clean English) */}
       <div className="trophy-grid">
         {recognition.map((rec) => (
           <div key={rec.dept} className="trophy-card">
             <div className="row-between" style={{ marginBottom: 6 }}>
               <span className="badge badge-gold">
-                <Trophy size={12} /> Yesterday&apos;s {rec.dept} Top
+                <Trophy size={12} /> Yesterday&apos;s Top {rec.dept} Performer
               </span>
               <span style={{ fontSize: 11, color: 'var(--text-subtle)' }}>
                 {formatDateDisplay(yesterdayKey)}
@@ -239,26 +427,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ) : (
               <div className="stack-sm">
                 {rec.winners.map((w) => {
-                  const displayName = w.staff.nickname || w.staff.fullName;
                   const amtStr = formatINR(w.amountPaise);
                   return (
-                    <div key={w.staff.id} className="stack-sm" style={{ gap: 5 }}>
-                      <div className="row">
-                        <img src={w.staff.portraitUrl} alt={w.staff.fullName} className="avatar avatar-sm" />
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontSize: 13, fontWeight: 800 }}>
-                            {w.staff.fullName}{' '}
-                            <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>
-                              ({w.staff.nickname || w.staff.id})
-                            </span>
-                          </div>
-                          <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--gold)' }} className="tabular">
-                            {amtStr} {rec.winners.length > 1 ? '· Tie' : ''}
-                          </div>
+                    <div key={w.staff.id} className="row">
+                      <img src={w.staff.portraitUrl} alt={w.staff.fullName} className="avatar avatar-sm" />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: 800 }}>
+                          {w.staff.fullName}{' '}
+                          <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>
+                            ({w.staff.nickname || w.staff.id})
+                          </span>
                         </div>
-                      </div>
-                      <div className="telugu" style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--text)' }}>
-                        🏆 నిన్న {amtStr}తో {displayName} మన టీమ్‌లో మొదటి స్థానంలో నిలిచారు. ఈరోజు మీరూ ఆ లక్ష్యాన్ని దాటండి!
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          Topped yesterday&apos;s {rec.dept} collections with{' '}
+                          <strong className="tabular" style={{ color: 'var(--gold)' }}>
+                            {amtStr}
+                          </strong>
+                          {rec.winners.length > 1 ? ' (Tie)' : ''}. Great work!
+                        </div>
                       </div>
                     </div>
                   );
@@ -269,7 +455,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         ))}
       </div>
 
-      {/* Role Tabs: Telecallers | Software Developers | Video Editors */}
+      {/* Role Tabs */}
       <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div className="seg-group" role="tablist" aria-label="Role view">
           <button
@@ -297,74 +483,104 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {roleView === 'Editors' && (
           <button type="button" className="btn btn-soft btn-xs" onClick={onOpenEditorData}>
-            Open Editor data
+            Open Editor Data
           </button>
         )}
       </div>
 
-      {/* Telecallers List (Zero-collection rows included) */}
+      {/* Telecallers List (Today + Multi-Day + Monthly Totals side-by-side) */}
       {roleView === 'Telecallers' && (
         <div className="stack-sm">
-          {telecallerRows.map(({ staff: t, entries, totalPaise }) => (
-            <div key={t.id} className="staff-row">
-              <div
-                className="staff-row-main"
-                style={{ cursor: 'pointer' }}
-                onClick={() => onOpenStaffProfile(t.id)}
-              >
-                <img src={t.portraitUrl} alt={t.fullName} className="avatar" />
-                <div style={{ minWidth: 0 }}>
-                  <div className="staff-name">
-                    {t.fullName}
-                    {t.nickname ? (
-                      <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>
-                        {' '}
-                        · {t.nickname}
-                      </span>
-                    ) : null}
+          {telecallerRows.map(
+            ({ staff: t, entries, dayTotalPaise, multiDayTotalPaise, distinctDays, monthTotalPaise }) => (
+              <div key={t.id} className="card card-tight stack-sm">
+                <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <div
+                    className="staff-row-main"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => onOpenStaffProfile(t.id)}
+                  >
+                    <img src={t.portraitUrl} alt={t.fullName} className="avatar" />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="staff-name">
+                        {t.fullName}
+                        {t.nickname ? (
+                          <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>
+                            {' '}
+                            · {t.nickname}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="staff-meta">
+                        <span className="badge badge-neutral">{t.id}</span>
+                        <span className={`badge ${t.department === 'IT' ? 'badge-it' : 'badge-nonit'}`}>
+                          {t.department}
+                        </span>
+                        <span>{entries.length} entry today</span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="staff-meta">
-                    <span className="badge badge-neutral">{t.id}</span>
-                    <span className={`badge ${t.department === 'IT' ? 'badge-it' : 'badge-nonit'}`}>
-                      {t.department}
-                    </span>
-                    <span>{entries.length} entry</span>
+
+                  <div className="row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-xs"
+                      onClick={() => onOpenAddPayment(t.id)}
+                    >
+                      <Plus size={13} /> Add
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-xs"
+                      onClick={() => setDetailStaffId(t.id)}
+                      title="View/Edit day entries"
+                    >
+                      <Pencil size={12} /> Edit
+                    </button>
+                  </div>
+                </div>
+
+                {/* Side-by-side Daily, Multi-Day Cumulative, and Monthly Totals */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: 6,
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => setDetailStaffId(t.id)}
+                >
+                  <div className="surface-alt" style={{ padding: '6px 8px' }}>
+                    <div style={{ fontSize: 10, color: 'var(--text-subtle)', fontWeight: 700 }}>TODAY</div>
+                    <div
+                      className="tabular"
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 800,
+                        color: dayTotalPaise > 0 ? 'var(--accent-text)' : 'var(--text-subtle)',
+                      }}
+                    >
+                      {formatINR(dayTotalPaise)}
+                    </div>
+                  </div>
+                  <div className="surface-alt" style={{ padding: '6px 8px' }}>
+                    <div style={{ fontSize: 10, color: 'var(--text-subtle)', fontWeight: 700 }}>
+                      {distinctDays || 0} DAY{distinctDays === 1 ? '' : 'S'} TOTAL
+                    </div>
+                    <div className="tabular" style={{ fontSize: 13, fontWeight: 800 }}>
+                      {formatINR(multiDayTotalPaise)}
+                    </div>
+                  </div>
+                  <div className="surface-alt" style={{ padding: '6px 8px' }}>
+                    <div style={{ fontSize: 10, color: 'var(--text-subtle)', fontWeight: 700 }}>MONTH</div>
+                    <div className="tabular" style={{ fontSize: 13, fontWeight: 800 }}>
+                      {formatINR(monthTotalPaise)}
+                    </div>
                   </div>
                 </div>
               </div>
-
-              <div className="row" style={{ gap: 6, flexShrink: 0 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm tabular"
-                  style={{
-                    fontWeight: 800,
-                    color: totalPaise > 0 ? 'var(--accent-text)' : 'var(--text-subtle)',
-                  }}
-                  title="Tap to view day's entries"
-                  onClick={() => setDetailStaffId(t.id)}
-                >
-                  {formatINR(totalPaise)}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-xs"
-                  onClick={() => onOpenAddPayment(t.id)}
-                  title={`Add payment for ${t.fullName}`}
-                >
-                  <Plus size={13} /> Add
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-xs"
-                  onClick={() => setDetailStaffId(t.id)}
-                  title="View/Edit entries"
-                >
-                  <Pencil size={12} />
-                </button>
-              </div>
-            </div>
-          ))}
+            )
+          )}
         </div>
       )}
 
@@ -378,22 +594,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
             );
             return (
               <div key={dev.id} className="card stack-sm">
-                <div className="row-between">
-                  <div
-                    className="staff-row-main"
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => onOpenStaffProfile(dev.id)}
-                  >
-                    <img src={dev.portraitUrl} alt={dev.fullName} className="avatar" />
-                    <div>
-                      <div className="staff-name">{dev.fullName}</div>
-                      <div className="staff-meta">
-                        <span className="badge badge-neutral">{dev.id}</span>
-                        <span className="badge badge-it">IT · Developer</span>
-                        <span className="badge badge-green">
-                          {projects.length} project{projects.length === 1 ? '' : 's'} today
-                        </span>
-                      </div>
+                <div
+                  className="staff-row-main"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => onOpenStaffProfile(dev.id)}
+                >
+                  <img src={dev.portraitUrl} alt={dev.fullName} className="avatar" />
+                  <div>
+                    <div className="staff-name">{dev.fullName}</div>
+                    <div className="staff-meta">
+                      <span className="badge badge-neutral">{dev.id}</span>
+                      <span className="badge badge-it">IT · Developer</span>
+                      <span className="badge badge-green">
+                        {projects.length} project{projects.length === 1 ? '' : 's'} today
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -454,7 +668,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           return;
                         }
                         if (!isValidHttpsUrl(url)) {
-                          setDevError('Enter a valid HTTPS deployment URL (including custom Vercel domains).');
+                          setDevError('Enter a valid HTTPS deployment URL.');
                           return;
                         }
                         setDevError('');
@@ -485,22 +699,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
             const customQty = editorCustomQty[ed.id] || '';
             return (
               <div key={ed.id} className="card stack-sm">
-                <div className="row-between">
-                  <div
-                    className="staff-row-main"
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => onOpenStaffProfile(ed.id)}
-                  >
-                    <img src={ed.portraitUrl} alt={ed.fullName} className="avatar" />
-                    <div>
-                      <div className="staff-name">{ed.fullName}</div>
-                      <div className="staff-meta">
-                        <span className="badge badge-neutral">{ed.id}</span>
-                        <span className="badge badge-nonit">Non-IT · Video Editor</span>
-                        <span className="badge badge-green">
-                          {totalQty} video{totalQty === 1 ? '' : 's'}
-                        </span>
-                      </div>
+                <div
+                  className="staff-row-main"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => onOpenStaffProfile(ed.id)}
+                >
+                  <img src={ed.portraitUrl} alt={ed.fullName} className="avatar" />
+                  <div>
+                    <div className="staff-name">{ed.fullName}</div>
+                    <div className="staff-meta">
+                      <span className="badge badge-neutral">{ed.id}</span>
+                      <span className="badge badge-nonit">Non-IT · Video Editor</span>
+                      <span className="badge badge-green">
+                        {totalQty} video{totalQty === 1 ? '' : 's'}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -529,15 +741,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
                 )}
 
-                <div className="field">
-                  <label>Short note (e.g. Wedding film, Memorial tribute, Extra revisions)</label>
-                  <input
-                    className="input"
-                    placeholder="Wedding film, Memorial tribute, Extra revisions…"
-                    value={noteText}
-                    onChange={(e) => setEditorNote((prev) => ({ ...prev, [ed.id]: e.target.value }))}
-                  />
-                </div>
+                <input
+                  className="input"
+                  placeholder="Short note (e.g. Wedding film, Memorial tribute, Extra revisions)"
+                  value={noteText}
+                  onChange={(e) => setEditorNote((prev) => ({ ...prev, [ed.id]: e.target.value }))}
+                />
 
                 <div className="row-wrap">
                   {[1, 2, 3].map((q) => (
@@ -584,7 +793,122 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* Day Entries Modal when tapping telecaller's daily rupee total */}
+      {/* Quick + Add Telecaller Modal */}
+      {tcModalOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-sheet stack-sm">
+            <div className="row-between">
+              <h3 style={{ margin: 0, fontSize: 16 }}>Quick Add Telecaller</h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={() => setTcModalOpen(false)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="form-grid form-grid-2">
+              <div className="field">
+                <label>Department</label>
+                <select
+                  className="select"
+                  value={tcDept}
+                  onChange={(e) => setTcDept(e.target.value as Department)}
+                >
+                  <option value="IT">IT</option>
+                  <option value="Non-IT">Non-IT</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Employee ID (optional, auto {formatStaffId(state.nextStaffNumber)})</label>
+                <input
+                  className="input"
+                  placeholder={formatStaffId(state.nextStaffNumber)}
+                  value={tcId}
+                  onChange={(e) => setTcId(e.target.value.toUpperCase())}
+                />
+              </div>
+              <div className="field">
+                <label>Full Name</label>
+                <input
+                  className="input"
+                  placeholder="Enter full name"
+                  value={tcName}
+                  onChange={(e) => setTcName(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Nickname</label>
+                <input
+                  className="input"
+                  placeholder="Short name"
+                  value={tcNickname}
+                  onChange={(e) => setTcNickname(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="stack-sm">
+              <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                Nickname Phone Number(s)
+              </label>
+              {tcPhones.map((ph, idx) => (
+                <div key={idx} className="row">
+                  <input
+                    className="input"
+                    placeholder={`Phone number #${idx + 1}`}
+                    value={ph}
+                    onChange={(e) => {
+                      const next = [...tcPhones];
+                      next[idx] = e.target.value;
+                      setTcPhones(next);
+                    }}
+                  />
+                  {tcPhones.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-danger-soft btn-xs"
+                      onClick={() => setTcPhones(tcPhones.filter((_, i) => i !== idx))}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                style={{ width: 'fit-content' }}
+                onClick={() => setTcPhones([...tcPhones, ''])}
+              >
+                <Plus size={12} /> Add another number
+              </button>
+            </div>
+            <div className="row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setTcModalOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  onQuickAddTelecaller({
+                    customId: tcId.trim() || undefined,
+                    fullName: tcName.trim() || tcNickname.trim() || 'New Telecaller',
+                    nickname: tcNickname.trim(),
+                    nicknamePhones: tcPhones.map((p) => p.trim()).filter(Boolean),
+                    department: tcDept,
+                  });
+                  setTcModalOpen(false);
+                }}
+              >
+                Save Telecaller
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Day Entries Modal */}
       {detailStaff && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal-sheet">

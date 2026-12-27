@@ -3,7 +3,7 @@ export type ITRole = 'Telecaller' | 'Software Developer';
 export type NonITRole = 'Telecaller' | 'Video Editor';
 export type StaffRole = ITRole | NonITRole;
 
-export type MaritalStatus = 'Married' | 'Unmarried';
+export type MaritalStatus = 'Married' | 'Unmarried' | 'Others';
 export type PhoneBrand =
   | 'Samsung'
   | 'Apple'
@@ -46,19 +46,45 @@ export type DegreeStream =
 
 export type ThemeMode = 'wb-light' | 'cred-dark';
 
+export interface SalarySlipRecord {
+  id: string;
+  staffId: string;
+  monthLabel: string; // e.g. "December 2026"
+  paidDate: string; // YYYY-MM-DD
+  dayStartsDate: string; // Next cycle start date (e.g., 24th)
+  keyNote: string;
+  basicPaise: number;
+  hraPaise: number;
+  specialAllowancePaise: number;
+  conveyancePaise: number;
+  incentivePaise: number;
+  otPaise: number;
+  advanceLoanPaise: number;
+  otherDeductionPaise: number;
+  netPayablePaise: number;
+  workingDays: number;
+  paidDays: number;
+  lopDays: number;
+  finalizedAtUtc: string;
+  restoredAtUtc?: string;
+}
+
 export interface StaffMember {
   id: string; // Sequential WB001, WB002, ...
   legacyId?: string;
   fullName: string;
-  nickname: string; // Required only for Telecallers; cleared for Editors/Developers
+  nickname: string; // Telecallers
+  nicknamePhones: string[]; // 1, 2, or 3+ phones for telecallers
   department: Department;
   role: StaffRole;
   joiningDate: string; // YYYY-MM-DD (Asia/Kolkata)
+  dob: string; // YYYY-MM-DD
   portraitUrl: string;
   phone: string;
   secondPhone: string;
   whatsapp: string;
   workEmail: string;
+  extraEmails: string[]; // Multiple optional emails for Video Editors & Developers
   bloodGroup: string;
   currentAddress: string;
   aadhaarAddress: string;
@@ -67,12 +93,16 @@ export interface StaffMember {
   husbandPhone: string;
   fatherName: string;
   fatherPhone: string;
+  otherRelationship: string;
+  otherPhone: string;
   aadhaarConsentGiven: boolean;
   aadhaarConsentAt?: string;
   aadhaarFrontUploaded: boolean;
   aadhaarBackUploaded: boolean;
   aadhaarFrontName?: string;
   aadhaarBackName?: string;
+  aadhaarFrontUrl?: string;
+  aadhaarBackUrl?: string;
   phoneBrand: PhoneBrand;
   phoneBrandCustom: string;
   phoneSeries: string;
@@ -82,10 +112,20 @@ export interface StaffMember {
   specialisation: string;
   graduationYear: string;
   upiId: string;
+  bankName: string;
+  bankAccountNo: string;
+  bankIfsc: string;
+  bankBranch: string;
+  panNumber: string;
   monthlyBasicPaise: number;
+  trainingDays: number; // Default 10 days for Offer Letter
+  trainingPaid: boolean;
+  salaryCycleStartDate?: string; // "Day Starts" reset marker
+  lastPaidSlipId?: string;
   active: boolean;
   resignedAt?: string;
-  personalLinkToken?: string; // High-entropy revocable token; never restored on undelete
+  personalLinkToken?: string;
+  dataLinkToken?: string; // Separate face-scan-gated Data Link token
   linkRevokedAt?: string;
   gpsConsentActive: boolean;
   revision: number;
@@ -123,13 +163,22 @@ export interface DevProjectEntry {
   date: string;
   staffId: string;
   projectName: string;
-  deploymentUrl: string; // HTTPS required
+  deploymentUrl: string;
   serverTimestamp: string;
   revision: number;
   deletedAt?: string;
 }
 
-export type AttendanceStatus = 'Full day' | 'Half day' | 'Absent' | 'Checked in';
+export type AttendanceStatus =
+  | 'Full day'
+  | 'Half day'
+  | 'Absent'
+  | 'Checked in'
+  | 'Week Off'
+  | 'Holiday'
+  | 'Late'
+  | 'Early Exit'
+  | 'Leave';
 
 export interface AttendanceRecord {
   id: string;
@@ -145,9 +194,10 @@ export interface AttendanceRecord {
   checkOutLat?: number;
   checkOutLng?: number;
   checkOutAccuracyM?: number;
+  capturedPhotoUrl?: string;
   durationMinutes?: number;
   status: AttendanceStatus;
-  ownerOverrideStatus?: 'Full day' | 'Half day' | 'Absent';
+  ownerOverrideStatus?: AttendanceStatus;
   exceptionReason?: string;
   exceptionStatus?: 'Pending' | 'Approved' | 'Rejected';
   verifiedBiometric: boolean;
@@ -163,7 +213,7 @@ export interface OfficeBranch {
   radiusMeters: number;
 }
 
-export type LiveGpsStatus = 'Inside' | 'Outside' | 'Offline' | 'Uncertain';
+export type LiveGpsStatus = 'Inside' | 'Outside' | 'Home' | 'Offline' | 'Uncertain';
 
 export interface LiveLocationPing {
   staffId: string;
@@ -178,7 +228,7 @@ export interface LiveLocationPing {
 export interface BusinessListing {
   id: string;
   batchId: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   editorStaffId: string;
   category: string;
   businessName: string;
@@ -207,6 +257,30 @@ export interface LeadBatch {
   deletedAt?: string;
 }
 
+export interface StaffMessage {
+  id: string;
+  staffId: string;
+  category: 'Absence' | 'Personal Issue' | 'Harassment / Report' | 'General';
+  text: string;
+  createdAtUtc: string;
+  readByOwner: boolean;
+}
+
+export interface LeadershipMember {
+  id: string;
+  roleTitle:
+    | 'CEO (Both Branches)'
+    | 'Branch 1 Manager'
+    | 'Branch 2 Manager'
+    | 'Founder'
+    | 'Co-Founder';
+  name: string;
+  linkedStaffId?: string;
+  photoUrl: string;
+  phone: string;
+  email: string;
+}
+
 export interface TrashRecord {
   id: string;
   entityType: 'staff' | 'payment' | 'editor_work' | 'dev_project' | 'attendance' | 'lead_batch';
@@ -231,14 +305,17 @@ export interface AuditEntry {
 
 export interface AppSettings {
   companyName: string;
+  gstNumber: string;
+  companyEmail: string;
+  registeredAddress: string;
+  founderName: string;
   ownerName: string;
   ownerPhone: string;
   ownerEmail: string;
   theme: ThemeMode;
-  minFullDayHours: number; // Starts at 0 per spec
+  minFullDayHours: number;
   branches: OfficeBranch[];
   googleMapsApiKeyConfigured: boolean;
-  // Salted SHA-256 hash stored locally for preview guard; NEVER a hard-coded default password
   deletionPasswordSalt?: string;
   deletionPasswordHash?: string;
   deletionPasswordUpdatedAt?: string;
@@ -247,7 +324,7 @@ export interface AppSettings {
 }
 
 export interface AppState {
-  nextStaffNumber: number; // Single shared sequence: 1 -> WB001, never decremented or computed from row count
+  nextStaffNumber: number;
   staff: StaffMember[];
   payments: PaymentEntry[];
   editorWork: EditorWorkEntry[];
@@ -256,19 +333,22 @@ export interface AppState {
   liveLocations: LiveLocationPing[];
   leadBatches: LeadBatch[];
   businessListings: BusinessListing[];
+  salarySlips: SalarySlipRecord[];
+  messages: StaffMessage[];
+  leadership: LeadershipMember[];
   trash: TrashRecord[];
   auditLog: AuditEntry[];
   settings: AppSettings;
 }
 
-export type ActiveTab = 'home' | 'staff' | 'attendance' | 'gps' | 'more';
+export type ActiveTab = 'home' | 'staff' | 'attendance' | 'data' | 'gps' | 'more';
 export type MoreSection =
   | 'menu'
   | 'editor-data'
   | 'resign'
   | 'trash'
   | 'salary-slips'
-  | 'upi'
+  | 'messages'
   | 'audit'
   | 'owner'
   | 'settings';

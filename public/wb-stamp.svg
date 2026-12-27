@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" fill="none">
+  <g transform="translate(8,8)">
+    <circle cx="72" cy="72" r="64" stroke="#1D4ED8" stroke-width="3.2" fill="#EFF6FF" fill-opacity="0.35"/>
+    <circle cx="72" cy="72" r="56" stroke="#1D4ED8" stroke-width="1.5" stroke-dasharray="4 2" fill="none"/>
+    <text x="72" y="46" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11.5" font-weight="800" letter-spacing="1.2" fill="#1D4ED8">WORLD BUILDING</text>
+    <text x="72" y="75" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="13" font-weight="900" letter-spacing="1.4" fill="#1E40AF">PROPRIETOR</text>
+    <text x="72" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.7" fill="#1D4ED8">GST: 37HFOPD7870B1Z6</text>
+    <text x="72" y="112" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="8" font-weight="600" fill="#1E40AF">ONGOLE · AP</text>
+  </g>
+  <path d="M98 112 C112 86, 126 84, 128 106 C130 120, 146 82, 158 92 C164 97, 156 112, 174 106 C190 100, 204 88, 224 94" stroke="#1E3A8A" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+  <path d="M118 122 C152 115, 192 112, 228 114" stroke="#1E3A8A" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+</svg>

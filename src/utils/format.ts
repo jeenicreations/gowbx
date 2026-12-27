@@ -2,12 +2,10 @@ import { OfficeBranch, LiveLocationPing, LiveGpsStatus } from '../types';
 
 export const BUSINESS_TZ = 'Asia/Kolkata';
 
-/** Format WBxxx sequence number (continues smoothly past WB999 -> WB1000). */
 export function formatStaffId(seq: number): string {
   return `WB${String(seq).padStart(3, '0')}`;
 }
 
-/** Current local date (YYYY-MM-DD) in Asia/Kolkata. */
 export function getTodayIST(now: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: BUSINESS_TZ,
@@ -21,7 +19,6 @@ export function getTodayIST(now: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-/** Shift a YYYY-MM-DD calendar date by `deltaDays`. */
 export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
   const [y, m, d] = dateKey.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
@@ -31,14 +28,18 @@ export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
 }
 
 export function getMonthPrefix(dateKey: string): string {
-  return dateKey.slice(0, 7); // YYYY-MM
+  return dateKey.slice(0, 7);
 }
 
 export function getYearPrefix(dateKey: string): string {
-  return dateKey.slice(0, 4); // YYYY
+  return dateKey.slice(0, 4);
 }
 
-/** Format integer paise as Indian rupee string with Indian digit grouping. */
+export function isBirthdayToday(dob?: string, todayKey: string = getTodayIST()): boolean {
+  if (!dob || dob.length < 10) return false;
+  return dob.slice(5, 10) === todayKey.slice(5, 10);
+}
+
 export function formatINR(paise: number, showDecimals = false): string {
   const isNeg = paise < 0;
   const absPaise = Math.abs(Math.round(paise));
@@ -52,7 +53,6 @@ export function formatINR(paise: number, showDecimals = false): string {
   return isNeg ? `-${formatted}` : formatted;
 }
 
-/** Parse rupee input string safely to integer paise. Returns null if invalid or <= 0. */
 export function parseRupeesToPaise(raw: string): number | null {
   const cleaned = raw.replace(/[₹,\s]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
@@ -62,7 +62,44 @@ export function parseRupeesToPaise(raw: string): number | null {
   return paise;
 }
 
-/** Format UTC timestamp in Asia/Kolkata short time (e.g., 09:42 AM). */
+/** Convert integer rupees to Indian English words (e.g., 25000 -> "Rupees Twenty-Five Thousand Only"). */
+export function numberToIndianWords(amountRupees: number): string {
+  const num = Math.max(0, Math.round(amountRupees));
+  if (num === 0) return 'Rupees Zero Only';
+  const ones = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+    'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+    'Seventeen', 'Eighteen', 'Nineteen',
+  ];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+  const twoDigits = (n: number): string => {
+    if (n < 20) return ones[n];
+    return `${tens[Math.floor(n / 10)]}${n % 10 ? '-' + ones[n % 10] : ''}`;
+  };
+  const threeDigits = (n: number): string => {
+    const h = Math.floor(n / 100);
+    const r = n % 100;
+    return `${h ? ones[h] + ' Hundred' : ''}${h && r ? ' ' : ''}${r ? twoDigits(r) : ''}`;
+  };
+
+  let n = num;
+  const crore = Math.floor(n / 10000000);
+  n %= 10000000;
+  const lakh = Math.floor(n / 100000);
+  n %= 100000;
+  const thousand = Math.floor(n / 1000);
+  n %= 1000;
+
+  const parts: string[] = [];
+  if (crore) parts.push(`${twoDigits(crore)} Crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+  if (n) parts.push(threeDigits(n));
+
+  return `Rupees ${parts.join(' ')} Only`;
+}
+
 export function formatTimeIST(utcIso?: string): string {
   if (!utcIso) return '—';
   const dt = new Date(utcIso);
@@ -75,7 +112,6 @@ export function formatTimeIST(utcIso?: string): string {
   }).format(dt);
 }
 
-/** Format UTC timestamp in Asia/Kolkata date + time. */
 export function formatDateTimeIST(utcIso?: string): string {
   if (!utcIso) return '—';
   const dt = new Date(utcIso);
@@ -92,6 +128,7 @@ export function formatDateTimeIST(utcIso?: string): string {
 }
 
 export function formatDateDisplay(dateKey: string): string {
+  if (!dateKey || dateKey.length < 10) return '—';
   const [y, m, d] = dateKey.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return new Intl.DateTimeFormat('en-IN', {
@@ -109,7 +146,6 @@ export function formatDuration(minutes?: number): string {
   return `${h}h ${String(m).padStart(2, '0')}m`;
 }
 
-/** Haversine distance in metres between two WGS84 coordinates. */
 export function haversineMeters(
   lat1: number,
   lon1: number,
@@ -129,7 +165,6 @@ export function haversineMeters(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/** Find nearest office branch and whether coordinates are within radius. */
 export function checkGeofence(
   lat: number,
   lng: number,
@@ -152,7 +187,6 @@ export function checkGeofence(
   };
 }
 
-/** Classify Live GPS ping: stale > 90s or weak accuracy > 80m is NOT evidence of leaving. */
 export function classifyLiveStatus(
   ping: LiveLocationPing | undefined,
   branches: OfficeBranch[],
@@ -177,14 +211,13 @@ export function classifyLiveStatus(
     };
   }
   return {
-    status: 'Outside',
+    status: geo.distanceMeters > 400 ? 'Home' : 'Outside',
     branchName: geo.nearest.name,
     distanceMeters: geo.distanceMeters,
     ageSeconds,
   };
 }
 
-/** Generate high-entropy revocable token for personal attendance links. */
 export function generateSecureToken(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
@@ -196,7 +229,6 @@ export function generateId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${rand[0].toString(36)}${rand[1].toString(36)}`;
 }
 
-/** Protect CSV/spreadsheet exports against formula injection. */
 export function csvSafeCell(value: string): string {
   const s = String(value ?? '');
   const trimmed = s.replace(/\r?\n/g, ' ');
@@ -204,7 +236,6 @@ export function csvSafeCell(value: string): string {
   return `"${neutralized.replace(/"/g, '""')}"`;
 }
 
-/** Normalize Indian phone numbers for deduplication without false merges. */
 export function normalizeIndianPhone(raw: string): string {
   const digits = raw.replace(/\D/g, '');
   if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
@@ -213,7 +244,6 @@ export function normalizeIndianPhone(raw: string): string {
   return digits;
 }
 
-/** Build WhatsApp link from phone number. */
 export function toWhatsAppUrl(phone: string, text?: string): string {
   const norm = normalizeIndianPhone(phone);
   const num = norm.length === 10 ? `91${norm}` : norm;
@@ -229,7 +259,6 @@ export function isValidHttpsUrl(url: string): boolean {
   }
 }
 
-/** Parse unstructured pasted Google business listings into structured rows. */
 export interface ParsedListingDraft {
   businessName: string;
   category: string;
@@ -260,15 +289,17 @@ export function parseBusinessListingsText(
 
     const emailMatch = block.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
     const urlMatch = block.match(/https?:\/\/[^\s,]+|www\.[^\s,]+/i);
-    const phoneMatches = block.match(/(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|(?:\+91[\s-]?)?[6-9]\d{9}/g) || [];
-    const waMatch = block.match(/(?:wa|whatsapp)[:\s]*((?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9})/i);
+    const phoneMatches =
+      block.match(/(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|(?:\+91[\s-]?)?[6-9]\d{9}/g) || [];
+    const waMatch = block.match(
+      /(?:wa|whatsapp)[:\s]*((?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{9})/i
+    );
 
     let businessName = lines[0] || '';
     let category = defaultCategory;
     let address = '';
     let city = defaultCity;
 
-    // Extract labeled lines if structured
     for (const line of lines) {
       if (/^(name|business)[:\s]/i.test(line)) {
         businessName = line.replace(/^(name|business)[:\s]*/i, '').trim();
@@ -293,7 +324,6 @@ export function parseBusinessListingsText(
       if (addrLine) address = addrLine.replace(/^address[:\s]*/i, '').trim();
     }
 
-    // Guess city from known Andhra/Telangana cities if missing
     if (!city) {
       const cityHit = block.match(
         /\b(Vijayawada|Ongole|Guntur|Hyderabad|Visakhapatnam|Vizag|Tirupati|Nellore|Kurnool|Warangal|Rajahmundry|Kakinada)\b/i

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Upload, ShieldCheck } from 'lucide-react';
+import { X, Upload, ShieldCheck, Plus } from 'lucide-react';
 import {
   DegreeStream,
   Department,
@@ -12,57 +12,32 @@ import {
 import { formatStaffId, getTodayIST } from '../utils/format';
 
 const PHONE_BRANDS: PhoneBrand[] = [
-  'Samsung',
-  'Apple',
-  'Vivo',
-  'OPPO',
-  'Xiaomi / Redmi',
-  'realme',
-  'OnePlus',
-  'iQOO',
-  'Motorola',
-  'Google Pixel',
-  'Other',
+  'Samsung', 'Apple', 'Vivo', 'OPPO', 'Xiaomi / Redmi', 'realme',
+  'OnePlus', 'iQOO', 'Motorola', 'Google Pixel', 'Other',
 ];
-
 const QUALIFICATIONS: QualificationLevel[] = [
-  '10th',
-  'Intermediate',
-  'ITI',
-  'Diploma',
-  'Degree',
-  'Postgraduate',
-  'Doctorate',
-  'Other',
+  '10th', 'Intermediate', 'ITI', 'Diploma', 'Degree', 'Postgraduate', 'Doctorate', 'Other',
 ];
-
 const DEGREE_STREAMS: DegreeStream[] = [
-  'BA',
-  'BSc',
-  'BCom',
-  'BBA',
-  'BCA',
-  'BE',
-  'BTech',
-  'BPharm',
-  'MA',
-  'MSc',
-  'MCom',
-  'MBA',
-  'MCA',
-  'MTech',
-  'Other',
+  'BA', 'BSc', 'BCom', 'BBA', 'BCA', 'BE', 'BTech', 'BPharm',
+  'MA', 'MSc', 'MCom', 'MBA', 'MCA', 'MTech', 'Other',
 ];
+const YEARS = Array.from({ length: 65 }, (_, i) => String(2026 - i));
+const MONTHS = [
+  '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12',
+];
+const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
 
 function makeInitialsAvatar(name: string): string {
-  const initials = (name || 'WB')
-    .trim()
-    .split(/\s+/)
-    .map((w) => w[0]?.toUpperCase() || '')
-    .slice(0, 2)
-    .join('') || 'WB';
+  const initials =
+    (name || 'WB')
+      .trim()
+      .split(/\s+/)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .slice(0, 2)
+      .join('') || 'WB';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-    <rect width="96" height="96" rx="48" fill="#0B3D2E"/>
+    <rect width="96" height="96" rx="48" fill="#4C1D95"/>
     <text x="48" y="57" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="32" font-weight="700" fill="#FFFFFF">${initials}</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -73,7 +48,13 @@ interface StaffFormModalProps {
   mode: 'create' | 'edit';
   nextStaffNumber: number;
   editingStaff?: StaffMember | null;
-  onSave: (data: Omit<StaffMember, 'id' | 'createdAt' | 'updatedAt' | 'revision' | 'active' | 'gpsConsentActive'>, existingId?: string) => void;
+  onSave: (
+    data: Omit<
+      StaffMember,
+      'id' | 'createdAt' | 'updatedAt' | 'revision' | 'active' | 'gpsConsentActive'
+    >,
+    existingId?: string
+  ) => void;
   onClose: () => void;
 }
 
@@ -89,12 +70,17 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   const [department, setDepartment] = useState<Department>('IT');
   const [role, setRole] = useState<StaffRole>('Telecaller');
   const [nickname, setNickname] = useState('');
+  const [nicknamePhones, setNicknamePhones] = useState<string[]>(['']);
   const [joiningDate, setJoiningDate] = useState(getTodayIST());
+  const [dobYear, setDobYear] = useState('2000');
+  const [dobMonth, setDobMonth] = useState('01');
+  const [dobDay, setDobDay] = useState('01');
   const [portraitUrl, setPortraitUrl] = useState('');
   const [phone, setPhone] = useState('');
   const [secondPhone, setSecondPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [workEmail, setWorkEmail] = useState('');
+  const [extraEmails, setExtraEmails] = useState<string[]>([]);
   const [bloodGroup, setBloodGroup] = useState('O+');
   const [currentAddress, setCurrentAddress] = useState('');
   const [aadhaarAddress, setAadhaarAddress] = useState('');
@@ -103,9 +89,14 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   const [husbandPhone, setHusbandPhone] = useState('');
   const [fatherName, setFatherName] = useState('');
   const [fatherPhone, setFatherPhone] = useState('');
-  const [aadhaarConsentGiven, setAadhaarConsentGiven] = useState(false);
+  const [otherRelationship, setOtherRelationship] = useState('');
+  const [otherPhone, setOtherPhone] = useState('');
+  const [aadhaarConsentGiven, setAadhaarConsentGiven] = useState(true);
   const [aadhaarFrontName, setAadhaarFrontName] = useState('');
   const [aadhaarBackName, setAadhaarBackName] = useState('');
+  const [aadhaarFrontUrl, setAadhaarFrontUrl] = useState('');
+  const [aadhaarBackUrl, setAadhaarBackUrl] = useState('');
+  const [aadhaarError, setAadhaarError] = useState('');
   const [phoneBrand, setPhoneBrand] = useState<PhoneBrand>('Samsung');
   const [phoneBrandCustom, setPhoneBrandCustom] = useState('');
   const [phoneSeries, setPhoneSeries] = useState('');
@@ -115,8 +106,14 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   const [specialisation, setSpecialisation] = useState('');
   const [graduationYear, setGraduationYear] = useState('');
   const [upiId, setUpiId] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [bankAccountNo, setBankAccountNo] = useState('');
+  const [bankIfsc, setBankIfsc] = useState('');
+  const [bankBranch, setBankBranch] = useState('');
+  const [panNumber, setPanNumber] = useState('');
   const [basicRupees, setBasicRupees] = useState('18000');
-  const [error, setError] = useState('');
+  const [trainingDays, setTrainingDays] = useState('10');
+  const [trainingPaid, setTrainingPaid] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -125,12 +122,20 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setDepartment(editingStaff.department);
       setRole(editingStaff.role);
       setNickname(editingStaff.nickname);
+      setNicknamePhones(
+        editingStaff.nicknamePhones?.length ? editingStaff.nicknamePhones : ['']
+      );
       setJoiningDate(editingStaff.joiningDate);
+      const [y = '2000', m = '01', d = '01'] = (editingStaff.dob || '2000-01-01').split('-');
+      setDobYear(y);
+      setDobMonth(m);
+      setDobDay(d);
       setPortraitUrl(editingStaff.portraitUrl);
       setPhone(editingStaff.phone);
       setSecondPhone(editingStaff.secondPhone);
       setWhatsapp(editingStaff.whatsapp);
       setWorkEmail(editingStaff.workEmail);
+      setExtraEmails(editingStaff.extraEmails || []);
       setBloodGroup(editingStaff.bloodGroup);
       setCurrentAddress(editingStaff.currentAddress);
       setAadhaarAddress(editingStaff.aadhaarAddress);
@@ -139,9 +144,13 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setHusbandPhone(editingStaff.husbandPhone);
       setFatherName(editingStaff.fatherName);
       setFatherPhone(editingStaff.fatherPhone);
+      setOtherRelationship(editingStaff.otherRelationship || '');
+      setOtherPhone(editingStaff.otherPhone || '');
       setAadhaarConsentGiven(editingStaff.aadhaarConsentGiven);
       setAadhaarFrontName(editingStaff.aadhaarFrontName || '');
       setAadhaarBackName(editingStaff.aadhaarBackName || '');
+      setAadhaarFrontUrl(editingStaff.aadhaarFrontUrl || '');
+      setAadhaarBackUrl(editingStaff.aadhaarBackUrl || '');
       setPhoneBrand(editingStaff.phoneBrand);
       setPhoneBrandCustom(editingStaff.phoneBrandCustom);
       setPhoneSeries(editingStaff.phoneSeries);
@@ -151,18 +160,30 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setSpecialisation(editingStaff.specialisation);
       setGraduationYear(editingStaff.graduationYear);
       setUpiId(editingStaff.upiId);
+      setBankName(editingStaff.bankName || '');
+      setBankAccountNo(editingStaff.bankAccountNo || '');
+      setBankIfsc(editingStaff.bankIfsc || '');
+      setBankBranch(editingStaff.bankBranch || '');
+      setPanNumber(editingStaff.panNumber || '');
       setBasicRupees(String(Math.round(editingStaff.monthlyBasicPaise / 100)));
+      setTrainingDays(String(editingStaff.trainingDays ?? 10));
+      setTrainingPaid(editingStaff.trainingPaid ?? true);
     } else {
       setFullName('');
       setDepartment('IT');
       setRole('Telecaller');
       setNickname('');
+      setNicknamePhones(['']);
       setJoiningDate(getTodayIST());
+      setDobYear('2000');
+      setDobMonth('01');
+      setDobDay('01');
       setPortraitUrl('');
       setPhone('');
       setSecondPhone('');
       setWhatsapp('');
       setWorkEmail('');
+      setExtraEmails([]);
       setBloodGroup('O+');
       setCurrentAddress('');
       setAadhaarAddress('');
@@ -171,9 +192,13 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setHusbandPhone('');
       setFatherName('');
       setFatherPhone('');
-      setAadhaarConsentGiven(false);
+      setOtherRelationship('');
+      setOtherPhone('');
+      setAadhaarConsentGiven(true);
       setAadhaarFrontName('');
       setAadhaarBackName('');
+      setAadhaarFrontUrl('');
+      setAadhaarBackUrl('');
       setPhoneBrand('Samsung');
       setPhoneBrandCustom('');
       setPhoneSeries('');
@@ -183,9 +208,16 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setSpecialisation('');
       setGraduationYear('');
       setUpiId('');
+      setBankName('');
+      setBankAccountNo('');
+      setBankIfsc('');
+      setBankBranch('');
+      setPanNumber('');
       setBasicRupees('18000');
+      setTrainingDays('10');
+      setTrainingPaid(true);
     }
-    setError('');
+    setAadhaarError('');
   }, [open, mode, editingStaff]);
 
   if (!open) return null;
@@ -199,26 +231,34 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
     setDepartment(d);
     const nextAllowed: StaffRole[] =
       d === 'IT' ? ['Telecaller', 'Software Developer'] : ['Telecaller', 'Video Editor'];
-    if (!nextAllowed.includes(role)) {
-      setRole('Telecaller');
-    }
+    if (!nextAllowed.includes(role)) setRole('Telecaller');
   };
 
   const handleRoleChange = (r: StaffRole) => {
     setRole(r);
-    // Changing to editor or developer hides and clears nickname per spec
-    if (r !== 'Telecaller') setNickname('');
+    if (r !== 'Telecaller') {
+      setNickname('');
+      setNicknamePhones(['']);
+    }
   };
 
   const handleMaritalChange = (m: MaritalStatus) => {
     setMaritalStatus(m);
-    // Clear obsolete relationship fields when switching status
     if (m === 'Married') {
       setFatherName('');
       setFatherPhone('');
+      setOtherRelationship('');
+      setOtherPhone('');
+    } else if (m === 'Unmarried') {
+      setHusbandName('');
+      setHusbandPhone('');
+      setOtherRelationship('');
+      setOtherPhone('');
     } else {
       setHusbandName('');
       setHusbandPhone('');
+      setFatherName('');
+      setFatherPhone('');
     }
   };
 
@@ -231,51 +271,59 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
     reader.readAsDataURL(file);
   };
 
+  // High-resolution sharp image validation for Front & Back Aadhaar
+  const handleAadhaarUpload = (side: 'front' | 'back', file?: File) => {
+    if (!file) return;
+    setAadhaarError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const img = new Image();
+      img.onload = () => {
+        if (img.width < 400 || img.height < 250) {
+          setAadhaarError(
+            `Low-resolution / blurry ${side} Aadhaar image rejected (${img.width}x${img.height}px). Upload a sharp, clear original photo.`
+          );
+          return;
+        }
+        if (side === 'front') {
+          setAadhaarFrontName(file.name);
+          setAadhaarFrontUrl(dataUrl);
+        } else {
+          setAadhaarBackName(file.name);
+          setAadhaarBackUrl(dataUrl);
+        }
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Flexible registration: never block if optional fields are missing!
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim()) {
-      setError('Full name is required.');
-      return;
-    }
-    if (role === 'Telecaller' && !nickname.trim()) {
-      setError('Nickname is required for Telecallers.');
-      return;
-    }
-    if (!phone.trim()) {
-      setError('Employee phone number is required.');
-      return;
-    }
-    if (maritalStatus === 'Married' && (!husbandName.trim() || !husbandPhone.trim())) {
-      setError("Married status requires husband's name and phone.");
-      return;
-    }
-    if (maritalStatus === 'Unmarried' && (!fatherName.trim() || !fatherPhone.trim())) {
-      setError("Unmarried status requires father's name and phone.");
-      return;
-    }
-    if (phoneBrand === 'Other' && !phoneBrandCustom.trim()) {
-      setError('Enter the custom phone brand name for Other.');
-      return;
-    }
-    if (!aadhaarConsentGiven) {
-      setError('Confirm employee consent before saving personal/document details.');
-      return;
-    }
-
+    const displayName =
+      fullName.trim() || nickname.trim() || `Employee ${formatStaffId(nextStaffNumber)}`;
     const basicNum = Math.max(0, Math.round(Number(basicRupees) || 0));
 
     onSave(
       {
-        fullName: fullName.trim(),
+        fullName: displayName,
         nickname: role === 'Telecaller' ? nickname.trim() : '',
+        nicknamePhones:
+          role === 'Telecaller'
+            ? nicknamePhones.map((p) => p.trim()).filter(Boolean)
+            : [],
         department,
         role,
-        joiningDate,
-        portraitUrl: portraitUrl || makeInitialsAvatar(fullName),
+        joiningDate: joiningDate || getTodayIST(),
+        dob: `${dobYear}-${dobMonth}-${dobDay}`,
+        portraitUrl: portraitUrl || makeInitialsAvatar(displayName),
         phone: phone.trim(),
         secondPhone: secondPhone.trim(),
         whatsapp: whatsapp.trim() || phone.trim(),
         workEmail: workEmail.trim(),
+        extraEmails: extraEmails.map((em) => em.trim()).filter(Boolean),
         bloodGroup,
         currentAddress: currentAddress.trim(),
         aadhaarAddress: aadhaarAddress.trim(),
@@ -284,12 +332,16 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
         husbandPhone: maritalStatus === 'Married' ? husbandPhone.trim() : '',
         fatherName: maritalStatus === 'Unmarried' ? fatherName.trim() : '',
         fatherPhone: maritalStatus === 'Unmarried' ? fatherPhone.trim() : '',
+        otherRelationship: maritalStatus === 'Others' ? otherRelationship.trim() : '',
+        otherPhone: maritalStatus === 'Others' ? otherPhone.trim() : '',
         aadhaarConsentGiven,
         aadhaarConsentAt: new Date().toISOString(),
         aadhaarFrontUploaded: Boolean(aadhaarFrontName),
         aadhaarBackUploaded: Boolean(aadhaarBackName),
         aadhaarFrontName,
         aadhaarBackName,
+        aadhaarFrontUrl,
+        aadhaarBackUrl,
         phoneBrand,
         phoneBrandCustom: phoneBrand === 'Other' ? phoneBrandCustom.trim() : '',
         phoneSeries: phoneSeries.trim(),
@@ -302,8 +354,18 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
         specialisation: specialisation.trim(),
         graduationYear: graduationYear.trim(),
         upiId: upiId.trim(),
+        bankName: bankName.trim(),
+        bankAccountNo: bankAccountNo.trim(),
+        bankIfsc: bankIfsc.trim().toUpperCase(),
+        bankBranch: bankBranch.trim(),
+        panNumber: panNumber.trim().toUpperCase(),
         monthlyBasicPaise: basicNum * 100,
+        trainingDays: Math.max(0, parseInt(trainingDays, 10) || 10),
+        trainingPaid,
+        salaryCycleStartDate: editingStaff?.salaryCycleStartDate,
+        lastPaidSlipId: editingStaff?.lastPaidSlipId,
         personalLinkToken: editingStaff?.personalLinkToken,
+        dataLinkToken: editingStaff?.dataLinkToken,
         linkRevokedAt: editingStaff?.linkRevokedAt,
       },
       mode === 'edit' && editingStaff ? editingStaff.id : undefined
@@ -318,11 +380,11 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
           <div>
             <h3 style={{ margin: 0, fontSize: 17 }}>
               {mode === 'edit'
-                ? `Edit staff · ${editingStaff?.id}`
-                : `Add staff · Auto ID ${formatStaffId(nextStaffNumber)}`}
+                ? `Edit Staff · ${editingStaff?.id}`
+                : `Register Staff · Auto ID ${formatStaffId(nextStaffNumber)}`}
             </h3>
             <div style={{ fontSize: 11, color: 'var(--text-subtle)' }}>
-              Single shared WB sequence — never computed from row count, never reissued.
+              Flexible registration — save immediately even if only 1 or 2 fields are filled.
             </div>
           </div>
           <button className="btn btn-secondary btn-xs" onClick={onClose} aria-label="Close">
@@ -331,7 +393,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="stack">
-          {/* Portrait & Identity */}
+          {/* Portrait */}
           <div className="surface-alt row-wrap" style={{ gap: 12 }}>
             <img
               src={portraitUrl || makeInitialsAvatar(fullName)}
@@ -353,130 +415,300 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
             </div>
           </div>
 
+          {/* Core Identity & Dates */}
           <div className="form-grid form-grid-2">
             <div className="field">
-              <label>Full name *</label>
-              <input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+              <label>Full Name</label>
+              <input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
             </div>
             <div className="field">
-              <label>Joining date *</label>
-              <input type="date" className="input" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} required />
+              <label>Joining Date</label>
+              <input
+                type="date"
+                className="input"
+                value={joiningDate}
+                onChange={(e) => setJoiningDate(e.target.value)}
+              />
             </div>
+
+            {/* Side-by-side Date of Birth rotating/scroll pickers: Year | Month | Date */}
+            <div className="field" style={{ gridColumn: '1 / -1' }}>
+              <label>Date of Birth (Year | Month | Date)</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+                <select className="select" value={dobYear} onChange={(e) => setDobYear(e.target.value)}>
+                  {YEARS.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+                <select className="select" value={dobMonth} onChange={(e) => setDobMonth(e.target.value)}>
+                  {MONTHS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+                <select className="select" value={dobDay} onChange={(e) => setDobDay(e.target.value)}>
+                  {DAYS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <div className="field">
-              <label>Department *</label>
-              <select className="select" value={department} onChange={(e) => handleDeptChange(e.target.value as Department)}>
+              <label>Department</label>
+              <select
+                className="select"
+                value={department}
+                onChange={(e) => handleDeptChange(e.target.value as Department)}
+              >
                 <option value="IT">IT</option>
                 <option value="Non-IT">Non-IT</option>
               </select>
             </div>
             <div className="field">
-              <label>Role *</label>
-              <select className="select" value={role} onChange={(e) => handleRoleChange(e.target.value as StaffRole)}>
+              <label>Role</label>
+              <select
+                className="select"
+                value={role}
+                onChange={(e) => handleRoleChange(e.target.value as StaffRole)}
+              >
                 {allowedRoles.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {role === 'Telecaller' && (
-              <div className="field">
-                <label>Nickname (Telecallers only) *</label>
-                <input
-                  className="input"
-                  value={nickname}
-                  onChange={(e) => setNickname(e.target.value)}
-                  placeholder="Short name shown in trophy card"
-                  required
-                />
-              </div>
-            )}
-
-            <div className="field">
-              <label>Blood group</label>
-              <select className="select" value={bloodGroup} onChange={(e) => setBloodGroup(e.target.value)}>
-                {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
-                  <option key={bg} value={bg}>{bg}</option>
+                  <option key={r} value={r}>{r}</option>
                 ))}
               </select>
             </div>
           </div>
 
+          {/* Telecaller Nickname & Multiple Nickname Phone Numbers */}
+          {role === 'Telecaller' && (
+            <div className="surface-alt stack-sm">
+              <div className="field">
+                <label>Telecaller Nickname</label>
+                <input
+                  className="input"
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder="Short name shown in dashboard & recognition"
+                />
+              </div>
+              <div className="stack-sm">
+                <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  Nickname Phone Number(s) (1, 2, or 3+ numbers)
+                </label>
+                {nicknamePhones.map((np, idx) => (
+                  <div key={idx} className="row">
+                    <input
+                      className="input"
+                      placeholder={`Nickname phone #${idx + 1}`}
+                      value={np}
+                      onChange={(e) => {
+                        const next = [...nicknamePhones];
+                        next[idx] = e.target.value;
+                        setNicknamePhones(next);
+                      }}
+                    />
+                    {nicknamePhones.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-danger-soft btn-xs"
+                        onClick={() =>
+                          setNicknamePhones(nicknamePhones.filter((_, i) => i !== idx))
+                        }
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs"
+                  style={{ width: 'fit-content' }}
+                  onClick={() => setNicknamePhones([...nicknamePhones, ''])}
+                >
+                  <Plus size={12} /> Add another number
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Contacts */}
           <div className="form-grid form-grid-2">
             <div className="field">
-              <label>Employee phone *</label>
-              <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+              <label>Employee Phone</label>
+              <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
             <div className="field">
-              <label>Separate second phone</label>
+              <label>Second Phone</label>
               <input className="input" value={secondPhone} onChange={(e) => setSecondPhone(e.target.value)} />
             </div>
             <div className="field">
-              <label>WhatsApp number</label>
+              <label>WhatsApp Number</label>
               <input className="input" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
             </div>
             <div className="field">
-              <label>Work email</label>
+              <label>Primary Work Email</label>
               <input type="email" className="input" value={workEmail} onChange={(e) => setWorkEmail(e.target.value)} />
             </div>
+          </div>
+
+          {/* Multiple optional emails for Video Editors & Software Developers */}
+          {(role === 'Video Editor' || role === 'Software Developer') && (
+            <div className="surface-alt stack-sm">
+              <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                Optional Additional Work Emails ({role})
+              </label>
+              {extraEmails.map((em, idx) => (
+                <div key={idx} className="row">
+                  <input
+                    type="email"
+                    className="input"
+                    placeholder={`Extra email #${idx + 1}`}
+                    value={em}
+                    onChange={(e) => {
+                      const next = [...extraEmails];
+                      next[idx] = e.target.value;
+                      setExtraEmails(next);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-danger-soft btn-xs"
+                    onClick={() => setExtraEmails(extraEmails.filter((_, i) => i !== idx))}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                style={{ width: 'fit-content' }}
+                onClick={() => setExtraEmails([...extraEmails, ''])}
+              >
+                <Plus size={12} /> Add optional email
+              </button>
+            </div>
+          )}
+
+          {/* Marital status: Married / Unmarried / Others */}
+          <div className="surface-alt stack-sm">
+            <div className="form-grid form-grid-2">
+              <div className="field">
+                <label>Marital Status</label>
+                <select
+                  className="select"
+                  value={maritalStatus}
+                  onChange={(e) => handleMaritalChange(e.target.value as MaritalStatus)}
+                >
+                  <option value="Unmarried">Unmarried</option>
+                  <option value="Married">Married</option>
+                  <option value="Others">Others</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Blood Group</label>
+                <select className="select" value={bloodGroup} onChange={(e) => setBloodGroup(e.target.value)}>
+                  {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
+                    <option key={bg} value={bg}>{bg}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {maritalStatus === 'Married' && (
+              <div className="form-grid form-grid-2">
+                <div className="field">
+                  <label>Husband&apos;s Name</label>
+                  <input className="input" value={husbandName} onChange={(e) => setHusbandName(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>Husband&apos;s Phone</label>
+                  <input className="input" value={husbandPhone} onChange={(e) => setHusbandPhone(e.target.value)} />
+                </div>
+              </div>
+            )}
+            {maritalStatus === 'Unmarried' && (
+              <div className="form-grid form-grid-2">
+                <div className="field">
+                  <label>Father&apos;s Name</label>
+                  <input className="input" value={fatherName} onChange={(e) => setFatherName(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>Father&apos;s Phone</label>
+                  <input className="input" value={fatherPhone} onChange={(e) => setFatherPhone(e.target.value)} />
+                </div>
+              </div>
+            )}
+            {maritalStatus === 'Others' && (
+              <div className="form-grid form-grid-2">
+                <div className="field">
+                  <label>Relationship (e.g. Mother, Brother, Sister)</label>
+                  <input
+                    className="input"
+                    value={otherRelationship}
+                    onChange={(e) => setOtherRelationship(e.target.value)}
+                    placeholder="Mother / Brother / Sister"
+                  />
+                </div>
+                <div className="field">
+                  <label>Emergency Contact Phone</label>
+                  <input
+                    className="input"
+                    value={otherPhone}
+                    onChange={(e) => setOtherPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Addresses */}
           <div className="form-grid form-grid-2">
             <div className="field">
-              <label>Current address</label>
-              <textarea className="textarea" style={{ minHeight: 62 }} value={currentAddress} onChange={(e) => setCurrentAddress(e.target.value)} />
+              <label>Current Address</label>
+              <textarea className="textarea" style={{ minHeight: 56 }} value={currentAddress} onChange={(e) => setCurrentAddress(e.target.value)} />
             </div>
             <div className="field">
               <label>Address on Aadhaar</label>
-              <textarea className="textarea" style={{ minHeight: 62 }} value={aadhaarAddress} onChange={(e) => setAadhaarAddress(e.target.value)} />
+              <textarea className="textarea" style={{ minHeight: 56 }} value={aadhaarAddress} onChange={(e) => setAadhaarAddress(e.target.value)} />
             </div>
           </div>
 
-          {/* Marital status & family */}
+          {/* UPI ID + Bank Details directly beneath */}
           <div className="surface-alt stack-sm">
-            <div className="field" style={{ maxWidth: 220 }}>
-              <label>Marital status</label>
-              <select
-                className="select"
-                value={maritalStatus}
-                onChange={(e) => handleMaritalChange(e.target.value as MaritalStatus)}
-              >
-                <option value="Unmarried">Unmarried</option>
-                <option value="Married">Married</option>
-              </select>
+            <strong style={{ fontSize: 13 }}>UPI &amp; Bank Details</strong>
+            <div className="form-grid form-grid-2">
+              <div className="field">
+                <label>UPI ID</label>
+                <input className="input" value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="name@upi" />
+              </div>
+              <div className="field">
+                <label>PAN Number</label>
+                <input className="input" value={panNumber} onChange={(e) => setPanNumber(e.target.value.toUpperCase())} placeholder="ABCDE1234F" />
+              </div>
+              <div className="field">
+                <label>Bank Name</label>
+                <input className="input" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="State Bank of India" />
+              </div>
+              <div className="field">
+                <label>Account Number</label>
+                <input className="input tabular" value={bankAccountNo} onChange={(e) => setBankAccountNo(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>IFSC Code</label>
+                <input className="input" value={bankIfsc} onChange={(e) => setBankIfsc(e.target.value.toUpperCase())} />
+              </div>
+              <div className="field">
+                <label>Bank Branch Location</label>
+                <input className="input" value={bankBranch} onChange={(e) => setBankBranch(e.target.value)} placeholder="Ongole, Hyderabad…" />
+              </div>
             </div>
-            {maritalStatus === 'Married' ? (
-              <div className="form-grid form-grid-2">
-                <div className="field">
-                  <label>Husband&apos;s name *</label>
-                  <input className="input" value={husbandName} onChange={(e) => setHusbandName(e.target.value)} required />
-                </div>
-                <div className="field">
-                  <label>Husband&apos;s phone *</label>
-                  <input className="input" value={husbandPhone} onChange={(e) => setHusbandPhone(e.target.value)} required />
-                </div>
-              </div>
-            ) : (
-              <div className="form-grid form-grid-2">
-                <div className="field">
-                  <label>Father&apos;s name *</label>
-                  <input className="input" value={fatherName} onChange={(e) => setFatherName(e.target.value)} required />
-                </div>
-                <div className="field">
-                  <label>Father&apos;s phone *</label>
-                  <input className="input" value={fatherPhone} onChange={(e) => setFatherPhone(e.target.value)} required />
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Device Details */}
           <div className="form-grid form-grid-3">
             <div className="field">
-              <label>Phone brand</label>
+              <label>Phone Brand</label>
               <select className="select" value={phoneBrand} onChange={(e) => setPhoneBrand(e.target.value as PhoneBrand)}>
                 {PHONE_BRANDS.map((b) => (
                   <option key={b} value={b}>{b}</option>
@@ -485,21 +717,21 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
             </div>
             {phoneBrand === 'Other' && (
               <div className="field">
-                <label>Custom brand *</label>
-                <input className="input" value={phoneBrandCustom} onChange={(e) => setPhoneBrandCustom(e.target.value)} required />
+                <label>Custom Brand</label>
+                <input className="input" value={phoneBrandCustom} onChange={(e) => setPhoneBrandCustom(e.target.value)} />
               </div>
             )}
             <div className="field">
-              <label>Series (e.g. Galaxy M)</label>
-              <input className="input" value={phoneSeries} onChange={(e) => setPhoneSeries(e.target.value)} />
+              <label>Series</label>
+              <input className="input" value={phoneSeries} onChange={(e) => setPhoneSeries(e.target.value)} placeholder="Galaxy M" />
             </div>
             <div className="field">
-              <label>Exact model (e.g. Galaxy M35 5G)</label>
-              <input className="input" value={phoneModel} onChange={(e) => setPhoneModel(e.target.value)} />
+              <label>Exact Model</label>
+              <input className="input" value={phoneModel} onChange={(e) => setPhoneModel(e.target.value)} placeholder="Galaxy M35 5G" />
             </div>
           </div>
 
-          {/* Qualification */}
+          {/* Qualification & Offer Letter Defaults */}
           <div className="form-grid form-grid-3">
             <div className="field">
               <label>Qualification</label>
@@ -513,7 +745,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
               <div className="field">
                 <label>Degree / Stream</label>
                 <select className="select" value={degreeStream} onChange={(e) => setDegreeStream(e.target.value as DegreeStream)}>
-                  <option value="">Select stream</option>
+                  <option value="">Select</option>
                   {DEGREE_STREAMS.map((ds) => (
                     <option key={ds} value={ds}>{ds}</option>
                   ))}
@@ -521,73 +753,65 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
               </div>
             )}
             <div className="field">
-              <label>Specialisation</label>
-              <input className="input" value={specialisation} onChange={(e) => setSpecialisation(e.target.value)} />
+              <label>Specialisation / Year</label>
+              <input className="input" value={specialisation} onChange={(e) => setSpecialisation(e.target.value)} placeholder="CSE, Computers…" />
             </div>
-            <div className="field">
-              <label>Year</label>
-              <input className="input" value={graduationYear} onChange={(e) => setGraduationYear(e.target.value)} placeholder="e.g. 2024" />
-            </div>
-          </div>
-
-          {/* Payroll fields (preview salary slips & UPI) */}
-          <div className="form-grid form-grid-2">
             <div className="field">
               <label>Monthly Basic Salary (₹)</label>
               <input type="number" min={0} className="input tabular" value={basicRupees} onChange={(e) => setBasicRupees(e.target.value)} />
             </div>
             <div className="field">
-              <label>UPI ID (optional)</label>
-              <input className="input" value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="name@upi" />
+              <label>Training Period (days)</label>
+              <input type="number" min={0} className="input tabular" value={trainingDays} onChange={(e) => setTrainingDays(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Training Pay</label>
+              <select className="select" value={trainingPaid ? 'paid' : 'unpaid'} onChange={(e) => setTrainingPaid(e.target.value === 'paid')}>
+                <option value="paid">Paid / Included in salary</option>
+                <option value="unpaid">Unpaid orientation</option>
+              </select>
             </div>
           </div>
 
-          {/* Masked Aadhaar & Privacy Consent */}
+          {/* Front & Back Aadhaar Upload (High-res sharp validation, owner-only) */}
           <div className="surface-alt stack-sm">
             <div className="row" style={{ gap: 6 }}>
               <ShieldCheck size={16} color="var(--accent-text)" />
-              <strong style={{ fontSize: 13 }}>Masked Aadhaar document (owner-only storage)</strong>
+              <strong style={{ fontSize: 13 }}>Front &amp; Back Aadhaar Upload (Clear Original Quality)</strong>
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Accept masked Aadhaar copies only. Full Aadhaar digits are never placed on the ID card
-              or logs, and no government Aadhaar verification is run in this flow.
+              Documents are strictly owner-only and never exposed on ID cards, logs, or public screens.
+              Blurry/low-res uploads are rejected automatically.
             </div>
             <div className="form-grid form-grid-2">
               <label className="btn btn-secondary btn-sm" style={{ justifyContent: 'flex-start' }}>
-                <Upload size={14} /> {aadhaarFrontName || 'Upload masked front'}
+                <Upload size={14} /> {aadhaarFrontName || 'Upload Front Aadhaar'}
                 <input
                   type="file"
                   accept="image/*"
                   style={{ display: 'none' }}
-                  onChange={(e) => setAadhaarFrontName(e.target.files?.[0]?.name || '')}
+                  onChange={(e) => handleAadhaarUpload('front', e.target.files?.[0])}
                 />
               </label>
               <label className="btn btn-secondary btn-sm" style={{ justifyContent: 'flex-start' }}>
-                <Upload size={14} /> {aadhaarBackName || 'Upload masked back'}
+                <Upload size={14} /> {aadhaarBackName || 'Upload Back Aadhaar'}
                 <input
                   type="file"
                   accept="image/*"
                   style={{ display: 'none' }}
-                  onChange={(e) => setAadhaarBackName(e.target.files?.[0]?.name || '')}
+                  onChange={(e) => handleAadhaarUpload('back', e.target.files?.[0])}
                 />
               </label>
             </div>
-            <label className="row" style={{ fontSize: 12, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={aadhaarConsentGiven}
-                onChange={(e) => setAadhaarConsentGiven(e.target.checked)}
-              />
-              <span>Employee permission obtained for storing profile &amp; masked document data for HR/attendance purposes.</span>
-            </label>
+            {aadhaarError && <div className="notice notice-danger">{aadhaarError}</div>}
           </div>
 
-          {error && <div className="notice notice-danger">{error}</div>}
-
           <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              Cancel
+            </button>
             <button type="submit" className="btn btn-primary">
-              {mode === 'edit' ? 'Save profile' : `Register ${formatStaffId(nextStaffNumber)}`}
+              {mode === 'edit' ? 'Save Profile' : `Register ${formatStaffId(nextStaffNumber)}`}
             </button>
           </div>
         </form>

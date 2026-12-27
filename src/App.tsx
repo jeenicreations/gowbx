@@ -3,22 +3,27 @@ import {
   Home,
   Users,
   ScanFace,
+  Database,
   MapPin,
   MoreHorizontal,
   Moon,
   Sun,
+  Bell,
 } from 'lucide-react';
 import {
   ActiveTab,
   AppState,
   Department,
+  LeadershipMember,
   MoreSection,
   OfficeBranch,
   PaymentEntry,
+  SalarySlipRecord,
   StaffMember,
+  StaffMessage,
   ThemeMode,
 } from './types';
-import { createSeedState } from './data/seed';
+import { createSeedState, avatarDataUrl } from './data/seed';
 import {
   formatINR,
   formatStaffId,
@@ -31,13 +36,14 @@ import {
 import { HomeView } from './components/HomeView';
 import { StaffView } from './components/StaffView';
 import { AttendanceView } from './components/AttendanceView';
+import { DataLinksView } from './components/DataLinksView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { MoreView } from './components/MoreView';
 import { PaymentModal } from './components/PaymentModal';
 import { StaffFormModal } from './components/StaffFormModal';
 import { PasswordModal } from './components/PasswordModal';
 
-const STORAGE_KEY = 'wall-building-wb-state-v1';
+const STORAGE_KEY = 'world-building-wb-state-v2';
 
 function loadInitialState(): AppState {
   try {
@@ -67,11 +73,10 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [moreSection, setMoreSection] = useState<MoreSection>('menu');
   const [selectedDate, setSelectedDate] = useState<string>(getTodayIST());
-  const [deptFilter, setDeptFilter] = useState<'All' | Department>('All');
+  const [deptFilter, setDeptFilter] = useState<'BOTH' | Department>('BOTH');
   const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Modals
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [paymentModalMode, setPaymentModalMode] = useState<'add' | 'edit'>('add');
   const [paymentDefaultStaffId, setPaymentDefaultStaffId] = useState<string | undefined>();
@@ -83,7 +88,6 @@ export function App() {
 
   const [pendingAction, setPendingAction] = useState<PendingDestructiveAction | null>(null);
 
-  // Persist to localStorage & apply theme
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -98,7 +102,7 @@ export function App() {
     window.clearTimeout((window as unknown as { __wbToast?: number }).__wbToast);
     (window as unknown as { __wbToast?: number }).__wbToast = window.setTimeout(
       () => setToast(null),
-      3000
+      3200
     );
   };
 
@@ -121,7 +125,6 @@ export function App() {
     },
   ];
 
-  // Payments CRUD
   const handleSavePayment = (payload: {
     id?: string;
     date: string;
@@ -133,22 +136,21 @@ export function App() {
     const nowIso = new Date().toISOString();
     setState((prev) => {
       if (payload.id) {
-        const nextPayments = prev.payments.map((p) =>
-          p.id === payload.id
-            ? {
-                ...p,
-                date: payload.date,
-                staffId: payload.staffId,
-                amountPaise: payload.amountPaise,
-                note: payload.note,
-                revision: p.revision + 1,
-                serverTimestamp: nowIso,
-              }
-            : p
-        );
         return {
           ...prev,
-          payments: nextPayments,
+          payments: prev.payments.map((p) =>
+            p.id === payload.id
+              ? {
+                  ...p,
+                  date: payload.date,
+                  staffId: payload.staffId,
+                  amountPaise: payload.amountPaise,
+                  note: payload.note,
+                  revision: p.revision + 1,
+                  serverTimestamp: nowIso,
+                }
+              : p
+          ),
           auditLog: appendAudit(
             prev,
             'PAYMENT_EDIT',
@@ -159,26 +161,28 @@ export function App() {
         };
       }
       const id = generateId('pay');
-      const newEntry: PaymentEntry = {
-        id,
-        date: payload.date,
-        staffId: payload.staffId,
-        departmentAtCollection: payload.departmentAtCollection,
-        amountPaise: payload.amountPaise,
-        note: payload.note,
-        serverTimestamp: nowIso,
-        revision: 1,
-        idempotencyKey: generateId('idem'),
-      };
       return {
         ...prev,
-        payments: [...prev.payments, newEntry],
+        payments: [
+          ...prev.payments,
+          {
+            id,
+            date: payload.date,
+            staffId: payload.staffId,
+            departmentAtCollection: payload.departmentAtCollection,
+            amountPaise: payload.amountPaise,
+            note: payload.note,
+            serverTimestamp: nowIso,
+            revision: 1,
+            idempotencyKey: generateId('idem'),
+          },
+        ],
         auditLog: appendAudit(
           prev,
           'PAYMENT_ADD',
           'payment',
           id,
-          `Added ${formatINR(payload.amountPaise)} for ${payload.staffId} (${payload.departmentAtCollection}) on ${payload.date}.`
+          `Added ${formatINR(payload.amountPaise)} for ${payload.staffId} on ${payload.date}.`
         ),
       };
     });
@@ -187,10 +191,10 @@ export function App() {
 
   const requestDeletePayment = (entry: PaymentEntry) => {
     setPendingAction({
-      title: 'Move payment to Trash',
+      title: 'Move payment to Recycle Bin',
       scopeDescription: `Payment for ${entry.staffId} on ${entry.date} (${entry.note || 'no note'}).`,
-      impactNote: `Affected total: -${formatINR(entry.amountPaise)} from employee, ${entry.departmentAtCollection}, day, month & year.`,
-      confirmLabel: 'Move to Trash',
+      impactNote: `Affected total: -${formatINR(entry.amountPaise)}.`,
+      confirmLabel: 'Move to Recycle Bin',
       execute: () => {
         const nowIso = new Date().toISOString();
         setState((prev) => ({
@@ -212,22 +216,18 @@ export function App() {
             },
             ...prev.trash,
           ],
-          auditLog: appendAudit(
-            prev,
-            'PAYMENT_TRASH',
-            'payment',
-            entry.id,
-            `Moved ${formatINR(entry.amountPaise)} payment (${entry.staffId}) to Trash.`
-          ),
+          auditLog: appendAudit(prev, 'PAYMENT_TRASH', 'payment', entry.id, `Deleted payment ${entry.id}.`),
         }));
-        showToast('Payment moved to Recently deleted');
+        showToast('Moved to Recycle Bin');
       },
     });
   };
 
-  // Staff Create / Edit (strict WB001 sequence — never computed from row count)
   const handleSaveStaff = (
-    data: Omit<StaffMember, 'id' | 'createdAt' | 'updatedAt' | 'revision' | 'active' | 'gpsConsentActive'>,
+    data: Omit<
+      StaffMember,
+      'id' | 'createdAt' | 'updatedAt' | 'revision' | 'active' | 'gpsConsentActive'
+    >,
     existingId?: string
   ) => {
     const nowIso = new Date().toISOString();
@@ -240,13 +240,7 @@ export function App() {
               ? { ...s, ...data, revision: s.revision + 1, updatedAt: nowIso }
               : s
           ),
-          auditLog: appendAudit(
-            prev,
-            'STAFF_EDIT',
-            'staff',
-            existingId,
-            `Updated profile for ${data.fullName} (${existingId}).`
-          ),
+          auditLog: appendAudit(prev, 'STAFF_EDIT', 'staff', existingId, `Updated ${data.fullName} (${existingId}).`),
         };
       }
       const assignedId = formatStaffId(prev.nextStaffNumber);
@@ -256,6 +250,7 @@ export function App() {
         active: true,
         gpsConsentActive: false,
         personalLinkToken: generateSecureToken(),
+        dataLinkToken: generateSecureToken(),
         revision: 1,
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -264,19 +259,86 @@ export function App() {
         ...prev,
         nextStaffNumber: prev.nextStaffNumber + 1,
         staff: [...prev.staff, created],
-        auditLog: appendAudit(
-          prev,
-          'STAFF_CREATE',
-          'staff',
-          assignedId,
-          `Created ${created.fullName} (${assignedId}) in ${created.department} as ${created.role}.`
-        ),
+        auditLog: appendAudit(prev, 'STAFF_CREATE', 'staff', assignedId, `Registered ${created.fullName} (${assignedId}).`),
       };
     });
-    showToast(existingId ? 'Staff profile updated' : `Registered ${formatStaffId(state.nextStaffNumber)}`);
+    showToast(existingId ? 'Profile saved' : `Registered ${formatStaffId(state.nextStaffNumber)}`);
   };
 
-  // Editor Work & Developer Projects
+  const handleQuickAddTelecaller = (payload: {
+    customId?: string;
+    fullName: string;
+    nickname: string;
+    nicknamePhones: string[];
+    department: Department;
+  }) => {
+    const nowIso = new Date().toISOString();
+    setState((prev) => {
+      const id = payload.customId || formatStaffId(prev.nextStaffNumber);
+      const usedAuto = !payload.customId;
+      const created: StaffMember = {
+        id,
+        fullName: payload.fullName,
+        nickname: payload.nickname,
+        nicknamePhones: payload.nicknamePhones,
+        department: payload.department,
+        role: 'Telecaller',
+        joiningDate: getTodayIST(),
+        dob: '2000-01-01',
+        portraitUrl: avatarDataUrl((payload.fullName || 'TC').slice(0, 2).toUpperCase(), '#581C87'),
+        phone: payload.nicknamePhones[0] || '',
+        secondPhone: payload.nicknamePhones[1] || '',
+        whatsapp: payload.nicknamePhones[0] || '',
+        workEmail: '',
+        extraEmails: [],
+        bloodGroup: 'O+',
+        currentAddress: '',
+        aadhaarAddress: '',
+        maritalStatus: 'Unmarried',
+        husbandName: '',
+        husbandPhone: '',
+        fatherName: '',
+        fatherPhone: '',
+        otherRelationship: '',
+        otherPhone: '',
+        aadhaarConsentGiven: true,
+        aadhaarFrontUploaded: false,
+        aadhaarBackUploaded: false,
+        phoneBrand: 'Samsung',
+        phoneBrandCustom: '',
+        phoneSeries: '',
+        phoneModel: '',
+        qualificationLevel: 'Degree',
+        degreeStream: '',
+        specialisation: '',
+        graduationYear: '',
+        upiId: '',
+        bankName: '',
+        bankAccountNo: '',
+        bankIfsc: '',
+        bankBranch: '',
+        panNumber: '',
+        monthlyBasicPaise: 1800000,
+        trainingDays: 10,
+        trainingPaid: true,
+        active: true,
+        personalLinkToken: generateSecureToken(),
+        dataLinkToken: generateSecureToken(),
+        gpsConsentActive: false,
+        revision: 1,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      return {
+        ...prev,
+        nextStaffNumber: usedAuto ? prev.nextStaffNumber + 1 : prev.nextStaffNumber,
+        staff: [...prev.staff, created],
+        auditLog: appendAudit(prev, 'TELECALLER_QUICK_ADD', 'staff', id, `Quick-added telecaller ${created.fullName} (${id}).`),
+      };
+    });
+    showToast(`Added Telecaller ${payload.nickname || payload.fullName}`);
+  };
+
   const handleAddEditorWork = (staffId: string, date: string, quantity: number, note: string) => {
     setState((prev) => ({
       ...prev,
@@ -299,8 +361,8 @@ export function App() {
   const handleRequestDeleteEditorWork = (id: string, label: string) => {
     setPendingAction({
       title: 'Delete video work entry',
-      scopeDescription: `Remove editor work entry "${label}"?`,
-      confirmLabel: 'Move to Trash',
+      scopeDescription: `Move "${label}" to Recycle Bin?`,
+      confirmLabel: 'Move to Recycle Bin',
       execute: () => {
         const nowIso = new Date().toISOString();
         setState((prev) => {
@@ -324,7 +386,7 @@ export function App() {
               : prev.trash,
           };
         });
-        showToast('Entry moved to Trash');
+        showToast('Moved to Recycle Bin');
       },
     });
   };
@@ -350,14 +412,14 @@ export function App() {
         },
       ],
     }));
-    showToast('Completed project saved');
+    showToast('Project saved');
   };
 
   const handleRequestDeleteDevProject = (id: string, label: string) => {
     setPendingAction({
       title: 'Delete project entry',
-      scopeDescription: `Remove completed project "${label}"?`,
-      confirmLabel: 'Move to Trash',
+      scopeDescription: `Move "${label}" to Recycle Bin?`,
+      confirmLabel: 'Move to Recycle Bin',
       execute: () => {
         const nowIso = new Date().toISOString();
         setState((prev) => {
@@ -381,19 +443,19 @@ export function App() {
               : prev.trash,
           };
         });
-        showToast('Project moved to Trash');
+        showToast('Moved to Recycle Bin');
       },
     });
   };
 
-  // Attendance Punch
   const handleRecordPunch = (
     staffId: string,
     date: string,
     branchId: string,
     lat: number,
     lng: number,
-    accuracyM: number
+    accuracyM: number,
+    capturedPhotoUrl?: string
   ): { ok: boolean; message: string } => {
     const existing = state.attendance.find(
       (a) => !a.deletedAt && a.staffId === staffId && a.date === date
@@ -401,7 +463,7 @@ export function App() {
     const nowIso = new Date().toISOString();
 
     if (existing?.checkInUtc && existing?.checkOutUtc) {
-      return { ok: false, message: 'Duplicate punch blocked: shift already completed today.' };
+      return { ok: false, message: 'Shift already completed today.' };
     }
 
     if (!existing) {
@@ -418,15 +480,16 @@ export function App() {
             checkInLat: lat,
             checkInLng: lng,
             checkInAccuracyM: Math.round(accuracyM),
+            capturedPhotoUrl,
             status: 'Checked in',
             verifiedBiometric: true,
             revision: 1,
           },
         ],
-        auditLog: appendAudit(prev, 'CHECK_IN', 'attendance', staffId, `Check-in recorded at ${branchId}.`),
+        auditLog: appendAudit(prev, 'CHECK_IN', 'attendance', staffId, `Check-in at ${branchId}.`),
       }));
-      showToast('Check-in recorded');
-      return { ok: true, message: 'Check-in confirmed inside office radius.' };
+      showToast('Attendance is Done (Check-In)');
+      return { ok: true, message: 'Attendance is Done' };
     }
 
     const durationMin = Math.max(
@@ -447,6 +510,7 @@ export function App() {
               checkOutLat: lat,
               checkOutLng: lng,
               checkOutAccuracyM: Math.round(accuracyM),
+              capturedPhotoUrl: capturedPhotoUrl || a.capturedPhotoUrl,
               durationMinutes: durationMin,
               status,
               revision: a.revision + 1,
@@ -456,39 +520,86 @@ export function App() {
       liveLocations: prev.liveLocations.map((l) =>
         l.staffId === staffId ? { ...l, sharingEnabled: false } : l
       ),
-      auditLog: appendAudit(prev, 'CHECK_OUT', 'attendance', staffId, `Check-out recorded (${status}).`),
+      auditLog: appendAudit(prev, 'CHECK_OUT', 'attendance', staffId, `Check-out (${status}).`),
     }));
-    showToast(`Check-out recorded (${status})`);
-    return { ok: true, message: `Check-out confirmed (${status}).` };
+    showToast(`Attendance is Done (${status})`);
+    return { ok: true, message: 'Attendance is Done' };
   };
 
-  // Resign staff (exact ID + deletion password + invalidate link + stop GPS)
+  const handleFinalizeSalarySlip = (slip: Omit<SalarySlipRecord, 'id' | 'finalizedAtUtc'>) => {
+    const id = generateId('slip');
+    const nowIso = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      salarySlips: [...prev.salarySlips, { ...slip, id, finalizedAtUtc: nowIso }],
+      staff: prev.staff.map((s) =>
+        s.id === slip.staffId
+          ? { ...s, salaryCycleStartDate: slip.dayStartsDate, lastPaidSlipId: id }
+          : s
+      ),
+      auditLog: appendAudit(
+        prev,
+        'SALARY_FINALIZED',
+        'salary_slip',
+        slip.staffId,
+        `Finalized ${slip.monthLabel} payslip (${formatINR(slip.netPayablePaise)}). Day Starts: ${slip.dayStartsDate}.`
+      ),
+    }));
+    showToast(`Payslip finalized — Day Starts ${slip.dayStartsDate}`);
+  };
+
+  const handleRestoreSalaryCycle = (staffId: string) => {
+    setState((prev) => ({
+      ...prev,
+      staff: prev.staff.map((s) =>
+        s.id === staffId ? { ...s, salaryCycleStartDate: undefined } : s
+      ),
+      auditLog: appendAudit(
+        prev,
+        'SALARY_CYCLE_RESTORED',
+        'staff',
+        staffId,
+        `Reverted ${staffId} back to Unpaid / Active Cycle.`
+      ),
+    }));
+    showToast('Restored to active unpaid cycle');
+  };
+
+  const handleSendMessage = (
+    staffId: string,
+    category: StaffMessage['category'],
+    text: string
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      messages: [
+        ...prev.messages,
+        {
+          id: generateId('msg'),
+          staffId,
+          category,
+          text,
+          createdAtUtc: new Date().toISOString(),
+          readByOwner: false,
+        },
+      ],
+    }));
+    showToast(`Message sent to Owner (${category})`);
+  };
+
   const handleRequestResignStaff = (staffId: string) => {
     const person = state.staff.find((s) => s.id === staffId);
     if (!person) return;
-    const revPaise = state.payments
-      .filter((p) => !p.deletedAt && p.staffId === staffId)
-      .reduce((acc, p) => acc + p.amountPaise, 0);
     setPendingAction({
       title: `Resign ${person.fullName} (${person.id})`,
-      scopeDescription: `This will invalidate ${person.id}'s personal link, stop Live GPS tracking, and move the staff record to Recently deleted.`,
-      impactNote: `Historical revenue preserved: ${formatINR(revPaise)}. ID ${person.id} will NEVER be reissued.`,
-      confirmLabel: 'Confirm resignation',
+      scopeDescription: `Remove ${person.id} from active lists and move to Recycle Bin (restorable anytime).`,
+      confirmLabel: 'Confirm Resignation',
       execute: () => {
         const nowIso = new Date().toISOString();
         setState((prev) => ({
           ...prev,
           staff: prev.staff.map((s) =>
-            s.id === staffId
-              ? {
-                  ...s,
-                  active: false,
-                  resignedAt: nowIso,
-                  personalLinkToken: undefined,
-                  linkRevokedAt: nowIso,
-                  gpsConsentActive: false,
-                }
-              : s
+            s.id === staffId ? { ...s, active: false, resignedAt: nowIso, gpsConsentActive: false } : s
           ),
           liveLocations: prev.liveLocations.map((l) =>
             l.staffId === staffId ? { ...l, sharingEnabled: false } : l
@@ -501,80 +612,50 @@ export function App() {
               label: `${person.fullName} (${person.id})`,
               department: person.department,
               deletedAt: nowIso,
-              reason: 'Resigned by owner',
+              reason: 'Resigned',
               snapshot: person,
             },
             ...prev.trash,
           ],
-          auditLog: appendAudit(
-            prev,
-            'STAFF_RESIGN',
-            'staff',
-            staffId,
-            `Resigned ${person.fullName} (${staffId}). Personal link invalidated and GPS stopped.`
-          ),
+          auditLog: appendAudit(prev, 'STAFF_RESIGN', 'staff', staffId, `Resigned ${person.id}.`),
         }));
-        showToast(`${person.id} resigned & moved to Recently deleted`);
+        showToast(`${person.id} moved to Resigned / Recycle Bin`);
       },
     });
   };
 
-  // Restore Trash (NEVER re-enable old personal link on restored staff!)
   const handleRestoreTrash = (trashId: string) => {
     const tr = state.trash.find((t) => t.id === trashId);
     if (!tr) return;
-    setState((prev) => {
-      let nextStaff = prev.staff;
-      let nextPayments = prev.payments;
-      let nextEditor = prev.editorWork;
-      let nextDev = prev.devProjects;
-      let nextBatches = prev.leadBatches;
-      let nextListings = prev.businessListings;
-
-      if (tr.entityType === 'staff') {
-        nextStaff = prev.staff.map((s) =>
-          s.id === tr.entityId
-            ? { ...s, active: true, resignedAt: undefined, personalLinkToken: undefined }
-            : s
-        );
-      } else if (tr.entityType === 'payment') {
-        nextPayments = prev.payments.map((p) =>
-          p.id === tr.entityId ? { ...p, deletedAt: undefined, deletedBy: undefined } : p
-        );
-      } else if (tr.entityType === 'editor_work') {
-        nextEditor = prev.editorWork.map((e) =>
-          e.id === tr.entityId ? { ...e, deletedAt: undefined } : e
-        );
-      } else if (tr.entityType === 'dev_project') {
-        nextDev = prev.devProjects.map((e) =>
-          e.id === tr.entityId ? { ...e, deletedAt: undefined } : e
-        );
-      } else if (tr.entityType === 'lead_batch') {
-        nextBatches = prev.leadBatches.map((b) =>
-          b.id === tr.entityId ? { ...b, deletedAt: undefined } : b
-        );
-        nextListings = prev.businessListings.map((l) =>
-          l.batchId === tr.entityId ? { ...l, deletedAt: undefined } : l
-        );
-      }
-
-      return {
-        ...prev,
-        staff: nextStaff,
-        payments: nextPayments,
-        editorWork: nextEditor,
-        devProjects: nextDev,
-        leadBatches: nextBatches,
-        businessListings: nextListings,
-        trash: prev.trash.filter((t) => t.id !== trashId),
-        auditLog: appendAudit(prev, 'TRASH_RESTORE', tr.entityType, tr.entityId, `Restored ${tr.label}.`),
-      };
-    });
-    showToast(
-      tr.entityType === 'staff'
-        ? 'Staff restored (old personal link remains revoked)'
-        : 'Record restored'
-    );
+    setState((prev) => ({
+      ...prev,
+      staff:
+        tr.entityType === 'staff'
+          ? prev.staff.map((s) => (s.id === tr.entityId ? { ...s, active: true, resignedAt: undefined } : s))
+          : prev.staff,
+      payments:
+        tr.entityType === 'payment'
+          ? prev.payments.map((p) => (p.id === tr.entityId ? { ...p, deletedAt: undefined } : p))
+          : prev.payments,
+      editorWork:
+        tr.entityType === 'editor_work'
+          ? prev.editorWork.map((e) => (e.id === tr.entityId ? { ...e, deletedAt: undefined } : e))
+          : prev.editorWork,
+      devProjects:
+        tr.entityType === 'dev_project'
+          ? prev.devProjects.map((e) => (e.id === tr.entityId ? { ...e, deletedAt: undefined } : e))
+          : prev.devProjects,
+      leadBatches:
+        tr.entityType === 'lead_batch'
+          ? prev.leadBatches.map((b) => (b.id === tr.entityId ? { ...b, deletedAt: undefined } : b))
+          : prev.leadBatches,
+      businessListings:
+        tr.entityType === 'lead_batch'
+          ? prev.businessListings.map((l) => (l.batchId === tr.entityId ? { ...l, deletedAt: undefined } : l))
+          : prev.businessListings,
+      trash: prev.trash.filter((t) => t.id !== trashId),
+    }));
+    showToast('Record restored');
   };
 
   const handleRequestPurgeTrash = (trashId: string) => {
@@ -583,35 +664,17 @@ export function App() {
     setPendingAction({
       title: 'Permanently purge record',
       scopeDescription: `Permanently delete ${tr.label}? This cannot be undone.`,
-      impactNote: tr.impactPaise
-        ? `Permanent financial impact: ${formatINR(tr.impactPaise)}.`
-        : 'WB ID sequence remains unchanged.',
-      confirmLabel: 'Permanently purge',
+      impactNote: tr.impactPaise ? `Financial impact: ${formatINR(tr.impactPaise)}.` : undefined,
+      confirmLabel: 'Purge Forever',
       execute: () => {
         setState((prev) => ({
           ...prev,
-          payments:
-            tr.entityType === 'payment'
-              ? prev.payments.filter((p) => p.id !== tr.entityId)
-              : prev.payments,
-          editorWork:
-            tr.entityType === 'editor_work'
-              ? prev.editorWork.filter((e) => e.id !== tr.entityId)
-              : prev.editorWork,
-          devProjects:
-            tr.entityType === 'dev_project'
-              ? prev.devProjects.filter((e) => e.id !== tr.entityId)
-              : prev.devProjects,
-          leadBatches:
-            tr.entityType === 'lead_batch'
-              ? prev.leadBatches.filter((b) => b.id !== tr.entityId)
-              : prev.leadBatches,
-          businessListings:
-            tr.entityType === 'lead_batch'
-              ? prev.businessListings.filter((l) => l.batchId !== tr.entityId)
-              : prev.businessListings,
+          payments: tr.entityType === 'payment' ? prev.payments.filter((p) => p.id !== tr.entityId) : prev.payments,
+          editorWork: tr.entityType === 'editor_work' ? prev.editorWork.filter((e) => e.id !== tr.entityId) : prev.editorWork,
+          devProjects: tr.entityType === 'dev_project' ? prev.devProjects.filter((e) => e.id !== tr.entityId) : prev.devProjects,
+          leadBatches: tr.entityType === 'lead_batch' ? prev.leadBatches.filter((b) => b.id !== tr.entityId) : prev.leadBatches,
+          businessListings: tr.entityType === 'lead_batch' ? prev.businessListings.filter((l) => l.batchId !== tr.entityId) : prev.businessListings,
           trash: prev.trash.filter((t) => t.id !== trashId),
-          auditLog: appendAudit(prev, 'TRASH_PURGE', tr.entityType, tr.entityId, `Permanently purged ${tr.label}.`),
         }));
         showToast('Permanently purged');
       },
@@ -619,31 +682,27 @@ export function App() {
   };
 
   const handleCopyText = (text: string, label: string) => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
-    }
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(() => {});
     showToast(`Copied ${label}`);
   };
 
+  const unreadMessagesCount = state.messages.filter((m) => !m.readByOwner).length;
+
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'home', label: 'Home', icon: <Home size={18} /> },
-    { id: 'staff', label: 'Staff', icon: <Users size={18} /> },
-    { id: 'attendance', label: 'Attendance', icon: <ScanFace size={18} /> },
-    { id: 'gps', label: 'Live GPS', icon: <MapPin size={18} /> },
-    { id: 'more', label: 'More', icon: <MoreHorizontal size={18} /> },
+    { id: 'home', label: 'Home', icon: <Home size={17} /> },
+    { id: 'staff', label: 'Staff', icon: <Users size={17} /> },
+    { id: 'attendance', label: 'Attendance', icon: <ScanFace size={17} /> },
+    { id: 'data', label: 'Data', icon: <Database size={17} /> },
+    { id: 'gps', label: 'GPS', icon: <MapPin size={17} /> },
+    { id: 'more', label: 'More', icon: <MoreHorizontal size={17} /> },
   ];
 
   return (
     <div className="app-shell">
-      {/* Top Bar */}
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand-mark">
-            <div className="brand-logo">WB</div>
-            <div>
-              <div className="brand-title">{state.settings.companyName}</div>
-              <div className="brand-sub">Staff · Attendance · Collections</div>
-            </div>
+            <img src="/wb-logo.svg" alt="WORLD BUILDING" style={{ height: 34, display: 'block' }} />
           </div>
 
           <nav className="desktop-nav" aria-label="Primary navigation">
@@ -663,27 +722,58 @@ export function App() {
             ))}
           </nav>
 
-          <button
-            type="button"
-            className="btn-topbar"
-            onClick={() =>
-              setState((prev) => ({
-                ...prev,
-                settings: {
-                  ...prev.settings,
-                  theme: prev.settings.theme === 'wb-light' ? 'cred-dark' : 'wb-light',
-                },
-              }))
-            }
-            title="Switch Light / CRED Dark Theme"
-            aria-label="Switch theme"
-          >
-            {state.settings.theme === 'wb-light' ? <Moon size={14} /> : <Sun size={14} />}
-          </button>
+          <div className="row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="btn-topbar"
+              style={{ position: 'relative' }}
+              onClick={() => {
+                setActiveTab('more');
+                setMoreSection('messages');
+              }}
+              aria-label="Owner Notifications"
+              title="Staff Messages & Alerts"
+            >
+              <Bell size={14} />
+              {unreadMessagesCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -4,
+                    right: -4,
+                    background: '#ef4444',
+                    color: '#fff',
+                    fontSize: 9,
+                    fontWeight: 800,
+                    borderRadius: 999,
+                    padding: '1px 5px',
+                  }}
+                >
+                  {unreadMessagesCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="btn-topbar"
+              onClick={() =>
+                setState((prev) => ({
+                  ...prev,
+                  settings: {
+                    ...prev.settings,
+                    theme: prev.settings.theme === 'wb-light' ? 'cred-dark' : 'wb-light',
+                  },
+                }))
+              }
+              title="Switch Theme"
+              aria-label="Switch Theme"
+            >
+              {state.settings.theme === 'wb-light' ? <Moon size={14} /> : <Sun size={14} />}
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="main-content">
         {activeTab === 'home' && (
           <HomeView
@@ -697,6 +787,7 @@ export function App() {
               setEditingStaff(null);
               setStaffModalOpen(true);
             }}
+            onQuickAddTelecaller={handleQuickAddTelecaller}
             onOpenAddPayment={(staffId) => {
               setPaymentModalMode('add');
               setPaymentDefaultStaffId(staffId);
@@ -740,6 +831,8 @@ export function App() {
               setEditingStaff(staff);
               setStaffModalOpen(true);
             }}
+            onFinalizeSalarySlip={handleFinalizeSalarySlip}
+            onRestoreSalaryCycle={handleRestoreSalaryCycle}
           />
         )}
 
@@ -748,65 +841,8 @@ export function App() {
             state={state}
             selectedDate={selectedDate}
             onCopyText={handleCopyText}
-            onRevokeLink={(staffId) => {
-              setState((prev) => ({
-                ...prev,
-                staff: prev.staff.map((s) =>
-                  s.id === staffId
-                    ? { ...s, personalLinkToken: undefined, linkRevokedAt: new Date().toISOString() }
-                    : s
-                ),
-                liveLocations: prev.liveLocations.map((l) =>
-                  l.staffId === staffId ? { ...l, sharingEnabled: false } : l
-                ),
-                auditLog: appendAudit(prev, 'LINK_REVOKE', 'staff', staffId, `Revoked personal link for ${staffId}.`),
-              }));
-              showToast('Personal link revoked & GPS stopped');
-            }}
-            onRegenerateLink={(staffId) => {
-              setState((prev) => ({
-                ...prev,
-                staff: prev.staff.map((s) =>
-                  s.id === staffId
-                    ? { ...s, personalLinkToken: generateSecureToken(), linkRevokedAt: undefined }
-                    : s
-                ),
-              }));
-              showToast('Generated new personal link');
-            }}
             onRecordPunch={handleRecordPunch}
-            onSubmitExceptionReason={(staffId, date, reason) => {
-              setState((prev) => {
-                const ex = prev.attendance.find(
-                  (a) => !a.deletedAt && a.staffId === staffId && a.date === date
-                );
-                if (ex) {
-                  return {
-                    ...prev,
-                    attendance: prev.attendance.map((a) =>
-                      a.id === ex.id ? { ...a, exceptionReason: reason, exceptionStatus: 'Pending' } : a
-                    ),
-                  };
-                }
-                return {
-                  ...prev,
-                  attendance: [
-                    ...prev.attendance,
-                    {
-                      id: generateId('att'),
-                      date,
-                      staffId,
-                      status: 'Absent',
-                      exceptionReason: reason,
-                      exceptionStatus: 'Pending',
-                      verifiedBiometric: false,
-                      revision: 1,
-                    },
-                  ],
-                };
-              });
-              showToast('Exception reason sent for owner review');
-            }}
+            onSubmitExceptionReason={() => {}}
             onOwnerOverrideAttendance={(recordId, status) => {
               setState((prev) => ({
                 ...prev,
@@ -815,10 +851,18 @@ export function App() {
                     ? { ...a, ownerOverrideStatus: status, exceptionStatus: 'Approved', revision: a.revision + 1 }
                     : a
                 ),
-                auditLog: appendAudit(prev, 'ATTENDANCE_OVERRIDE', 'attendance', recordId, `Owner marked ${status}.`),
               }));
               showToast(`Attendance marked ${status}`);
             }}
+            onSendMessage={handleSendMessage}
+          />
+        )}
+
+        {activeTab === 'data' && (
+          <DataLinksView
+            state={state}
+            selectedDate={selectedDate}
+            onCopyText={handleCopyText}
             onSubmitEditorListings={(
               editorStaffId,
               date,
@@ -865,11 +909,13 @@ export function App() {
                   'EDITOR_BATCH_SUBMIT',
                   'lead_batch',
                   batchId,
-                  `${editorStaffId} submitted ${drafts.length} business listings.`
+                  `${editorStaffId} submitted ${drafts.length} listings.`
                 ),
               }));
-              showToast(`Submitted ${drafts.length} business listings`);
+              showToast(`Submitted ${drafts.length} listings to Owner`);
             }}
+            onAddEditorWork={handleAddEditorWork}
+            onSendMessage={handleSendMessage}
           />
         )}
 
@@ -885,7 +931,7 @@ export function App() {
                     : l
                 ),
               }));
-              showToast('Updated location sharing consent');
+              showToast('Updated GPS sharing consent');
             }}
           />
         )}
@@ -902,8 +948,8 @@ export function App() {
             onRequestDeleteBatch={(batchId) => {
               setPendingAction({
                 title: 'Delete editor lead batch',
-                scopeDescription: 'Move this business listing batch to Recently deleted?',
-                confirmLabel: 'Move to Trash',
+                scopeDescription: 'Move this batch to Recycle Bin?',
+                confirmLabel: 'Move to Recycle Bin',
                 execute: () => {
                   const nowIso = new Date().toISOString();
                   setState((prev) => {
@@ -924,7 +970,7 @@ export function App() {
                               entityId: batchId,
                               label: `Editor batch ${batch.defaultCity || batch.date} (${batch.listingCount})`,
                               deletedAt: nowIso,
-                              reason: 'Deleted lead batch',
+                              reason: 'Deleted batch',
                               snapshot: batch,
                             },
                             ...prev.trash,
@@ -932,34 +978,46 @@ export function App() {
                         : prev.trash,
                     };
                   });
-                  showToast('Batch moved to Trash');
+                  showToast('Moved to Recycle Bin');
                 },
               });
             }}
             onUpdateBranches={(branches: OfficeBranch[]) => {
-              setState((prev) => ({
-                ...prev,
-                settings: { ...prev.settings, branches },
-              }));
-              showToast('Office centres updated');
+              setState((prev) => ({ ...prev, settings: { ...prev.settings, branches } }));
+              showToast('Branch settings saved');
             }}
             onUpdateMinHours={(minFullDayHours: number) => {
-              setState((prev) => ({
-                ...prev,
-                settings: { ...prev.settings, minFullDayHours },
-              }));
-              showToast(`Min full-day hours set to ${minFullDayHours}h`);
+              setState((prev) => ({ ...prev, settings: { ...prev.settings, minFullDayHours } }));
+              showToast(`Min full-day hours: ${minFullDayHours}h`);
             }}
             onUpdateTheme={(theme: ThemeMode) => {
+              setState((prev) => ({ ...prev, settings: { ...prev.settings, theme } }));
+            }}
+            onUpdateFounderName={(founderName: string) => {
+              setState((prev) => ({ ...prev, settings: { ...prev.settings, founderName } }));
+              showToast('Founder name updated');
+            }}
+            onAddLeadership={(member: LeadershipMember) => {
+              setState((prev) => ({ ...prev, leadership: [...prev.leadership, member] }));
+              showToast(`Added ${member.roleTitle}`);
+            }}
+            onRemoveLeadership={(id: string) => {
               setState((prev) => ({
                 ...prev,
-                settings: { ...prev.settings, theme },
+                leadership: prev.leadership.filter((l) => l.id !== id),
+              }));
+              showToast('Leader removed');
+            }}
+            onMarkMessageRead={(id: string) => {
+              setState((prev) => ({
+                ...prev,
+                messages: prev.messages.map((m) => (m.id === id ? { ...m, readByOwner: true } : m)),
               }));
             }}
             onResetPreviewData={() => {
               localStorage.removeItem(STORAGE_KEY);
               setState(createSeedState());
-              showToast('Preview data reset to WB001–WB006');
+              showToast('Preview data reset');
             }}
             onOpenStaffProfile={(id) => {
               setSelectedStaffId(id);
@@ -969,7 +1027,6 @@ export function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation (thumb reach) */}
       <nav className="bottom-nav" aria-label="Bottom navigation">
         {navItems.map((item) => (
           <button
@@ -983,12 +1040,11 @@ export function App() {
             }}
           >
             {item.icon}
-            <span>{item.label}</span>
+            <span style={{ fontSize: 10 }}>{item.label}</span>
           </button>
         ))}
       </nav>
 
-      {/* Payment Modal */}
       <PaymentModal
         open={paymentModalOpen}
         mode={paymentModalMode}
@@ -1001,7 +1057,6 @@ export function App() {
         onClose={() => setPaymentModalOpen(false)}
       />
 
-      {/* Staff Add / Edit Modal */}
       <StaffFormModal
         open={staffModalOpen}
         mode={staffModalMode}
@@ -1011,7 +1066,6 @@ export function App() {
         onClose={() => setStaffModalOpen(false)}
       />
 
-      {/* Owner Deletion Password Guard */}
       <PasswordModal
         open={Boolean(pendingAction)}
         title={pendingAction?.title || ''}
@@ -1035,14 +1089,13 @@ export function App() {
         onRecordFailedAttempt={() => {
           setState((prev) => {
             const attempts = prev.settings.failedPasswordAttempts + 1;
-            const lockedUntil =
-              attempts >= 5 ? new Date(Date.now() + 60 * 1000).toISOString() : undefined;
             return {
               ...prev,
               settings: {
                 ...prev.settings,
                 failedPasswordAttempts: attempts,
-                passwordLockedUntilUtc: lockedUntil,
+                passwordLockedUntilUtc:
+                  attempts >= 5 ? new Date(Date.now() + 60 * 1000).toISOString() : undefined,
               },
             };
           });
