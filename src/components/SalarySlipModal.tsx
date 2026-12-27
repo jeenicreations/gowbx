@@ -39,7 +39,10 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
   );
   // ONLY 3 components: Manual Salary, Auto-pulled Incentives, Auto-synced Emergency
   const [salaryRs, setSalaryRs] = useState('');
-  const [dayStartsDate, setDayStartsDate] = useState(today);
+  // Default Day Starts to tomorrow (Day 1 of next cycle) when resetting
+  const [dayStartsDate, setDayStartsDate] = useState(
+    new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  );
   const [keyNote, setKeyNote] = useState(`Day Starts: ${today}`);
   const [securityCode, setSecurityCode] = useState('');
   const [nextTapCount, setNextTapCount] = useState(0);
@@ -243,8 +246,28 @@ export const SalarySlipModal: React.FC<SalarySlipModalProps> = ({
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStep('entry')}>
                   Edit
                 </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}>
-                  <Printer size={14} /> Download / Print PDF
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    // Auto-archive completed cycle & reset employee Data Link to Day 1 immediately on download!
+                    if (!staff.salaryCycleStartDate || staff.salaryCycleStartDate !== dayStartsDate) {
+                      onFinalizeSlip({
+                        staffId: staff.id,
+                        monthLabel,
+                        paidDate: today,
+                        dayStartsDate,
+                        keyNote: keyNote.trim() || `Day Starts: ${dayStartsDate}`,
+                        salaryPaise,
+                        incentivePaise: autoIncentivePaise,
+                        emergencyPaise: autoEmergencyPaise,
+                        netPayablePaise,
+                      });
+                    }
+                    window.print();
+                  }}
+                >
+                  <Printer size={14} /> Download / Print PDF (Auto-Reset Day 1)
                 </button>
               </div>
             </div>

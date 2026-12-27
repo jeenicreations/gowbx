@@ -38,6 +38,7 @@ import { HomeView } from './components/HomeView';
 import { StaffView } from './components/StaffView';
 import { AttendanceView } from './components/AttendanceView';
 import { DataLinksView } from './components/DataLinksView';
+import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { MoreView } from './components/MoreView';
@@ -689,6 +690,25 @@ export function App() {
   };
 
   const unreadMessagesCount = state.messages.filter((m) => !m.readByOwner).length;
+
+  // Direct route support for /attendance/<staff-id>/<token> (works on Vercel via vercel.json rewrite)
+  const routeMatch = window.location.pathname.match(/^\/attendance\/([^/]+)\/?([^/]*)$/);
+  if (routeMatch) {
+    const routeStaffId = decodeURIComponent(routeMatch[1]).toUpperCase();
+    const matchedStaff =
+      state.staff.find((s) => s.active && s.id.toUpperCase() === routeStaffId) ||
+      state.staff[0];
+    if (matchedStaff) {
+      return (
+        <DirectAttendancePage
+          staff={matchedStaff}
+          state={state}
+          today={selectedDate}
+          onRecordPunch={handleRecordPunch}
+        />
+      );
+    }
+  }
 
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'home', label: 'Home', icon: <Home size={16} /> },

@@ -11,9 +11,12 @@ import {
   ScanFace,
   MessageCircle,
 } from 'lucide-react';
-import { AppState, StaffMember, StaffMessage } from '../types';
+import { AppState, Department, StaffMember, StaffMessage } from '../types';
 import {
   addDaysToDateKey,
+  formatDateDisplay,
+  formatINR,
+  getMonthPrefix,
   isBirthdayToday,
   parseBusinessListingsText,
   ParsedListingDraft,
@@ -48,6 +51,7 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
   onAddEditorWork,
   onSendMessage,
 }) => {
+  const [deptFilter, setDeptFilter] = useState<Department>('IT');
   const [openedStaff, setOpenedStaff] = useState<StaffMember | null>(null);
   const [faceVerified, setFaceVerified] = useState(false);
 
@@ -60,10 +64,15 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
   const [msgCategory, setMsgCategory] = useState<StaffMessage['category']>('General');
 
   const yesterdayKey = addDaysToDateKey(selectedDate, -1);
-  const activeStaff = state.staff.filter((s) => s.active);
+  const monthPrefix = getMonthPrefix(selectedDate);
 
-  // STRICT PRIVACY: Telecallers see ONLY Yesterday's Top Performer in their OWN department (no amounts, no monthly totals, no other staff!)
-  const getYesterdayTopTelecaller = (dept: 'IT' | 'Non-IT') => {
+  const deptStaff = useMemo(
+    () => state.staff.filter((s) => s.active && s.department === deptFilter),
+    [state.staff, deptFilter]
+  );
+
+  // Yesterday's Top Performer STRICTLY inside the employee's OWN department
+  const getYesterdayTopTelecaller = (dept: Department) => {
     const tcs = state.staff.filter(
       (s) => s.active && s.department === dept && s.role === 'Telecaller'
     );
@@ -105,28 +114,45 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
     setSubmittedNotice(false);
     setPasteText('');
     setVideoNote('');
-    window.setTimeout(() => setFaceVerified(true), 850);
+    window.setTimeout(() => setFaceVerified(true), 800);
   };
 
   return (
     <div className="stack">
-      <div className="card card-tight">
-        <div style={{ fontSize: 15, fontWeight: 800 }}>Personal Data Links (Face-Scan Gated)</div>
+      {/* IT | Non-IT Filter Tabs at the top */}
+      <div className="card card-tight stack-sm">
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <div className="seg-group" role="tablist" aria-label="Department filter">
+            {(['IT', 'Non-IT'] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                className={`seg-btn ${deptFilter === d ? 'active' : ''}`}
+                onClick={() => setDeptFilter(d)}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+          <span className="badge badge-neutral">
+            {deptFilter} Data Links ({deptStaff.length})
+          </span>
+        </div>
         <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
-          Telecallers see only Yesterday&apos;s Top Performer from their own department (no monthly totals or company revenue).
-          Editors get Yesterday&apos;s Top Editor, Google Data Paste Box &amp; Video Count.
+          Telecallers see only their own current cycle total + Yesterday&apos;s Top Performer from{' '}
+          <strong>{deptFilter}</strong> only (no other staff payments or opposite department data).
         </div>
       </div>
 
       <div className="stack-sm">
-        {activeStaff.map((s) => {
+        {deptStaff.map((s) => {
           const dataUrl = `${window.location.origin}/data/${s.id}/${s.dataLinkToken || 'link'}`;
           const waText = `Hello ${s.fullName} (${s.id}), here is your WORLD BUILDING personal Data Link: ${dataUrl}`;
           return (
             <div key={s.id} className="staff-row" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div className="staff-row-main">
                 <img src={s.portraitUrl} alt={s.fullName} className="avatar avatar-sm" />
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <div className="staff-name">
                     {s.fullName} <span className="badge badge-neutral">{s.id}</span>
                   </div>
@@ -135,6 +161,11 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                       {s.department}
                     </span>
                     <span>{s.role}</span>
+                    {s.salaryCycleStartDate && (
+                      <span className="badge badge-warn">
+                        Day Starts: {formatDateDisplay(s.salaryCycleStartDate)}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -170,6 +201,7 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
         })}
       </div>
 
+      {/* Personal Data Link Modal */}
       {openedStaff && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal-sheet modal-sheet-lg stack">
@@ -182,7 +214,11 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                   {openedStaff.department} · {openedStaff.role}
                 </div>
               </div>
-              <button type="button" className="btn btn-secondary btn-xs" onClick={() => setOpenedStaff(null)}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={() => setOpenedStaff(null)}
+              >
                 <X size={14} />
               </button>
             </div>
@@ -213,33 +249,57 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                   </div>
                 )}
 
-                {/* TELECALLER: Strictly ONLY Yesterday's Top Performer from OWN department */}
+                {/* TELECALLER: Own Current Cycle Total + ONLY Own-Department Yesterday's Top Performer */}
                 {openedStaff.role === 'Telecaller' && (() => {
+                  const cycleStart = openedStaff.salaryCycleStartDate || `${monthPrefix}-01`;
+                  const cycleTotalPaise = state.payments
+                    .filter(
+                      (p) =>
+                        !p.deletedAt &&
+                        p.staffId === openedStaff.id &&
+                        p.date >= cycleStart
+                    )
+                    .reduce((a, p) => a + p.amountPaise, 0);
                   const top = getYesterdayTopTelecaller(openedStaff.department);
+
                   return (
-                    <div className="trophy-card">
-                      <span className="badge badge-gold">
-                        <Trophy size={12} /> Yesterday&apos;s Top Performer ({openedStaff.department})
-                      </span>
-                      {top ? (
-                        <div className="row" style={{ marginTop: 8, gap: 10 }}>
-                          <img src={top.staff.portraitUrl} alt={top.staff.fullName} className="avatar avatar-sm" />
-                          <div style={{ fontSize: 13 }}>
-                            <strong>{top.staff.fullName}</strong>
-                            {top.staff.nickname ? ` (${top.staff.nickname})` : ''} was the top{' '}
-                            {openedStaff.department} performer yesterday. Great job!
+                    <div className="stack-sm">
+                      <div className="kpi-card">
+                        <div className="kpi-label">
+                          My Current Cycle Total (Day Starts: {formatDateDisplay(cycleStart)})
+                        </div>
+                        <div className="kpi-value tabular" style={{ color: 'var(--accent-text)', fontSize: 26 }}>
+                          {formatINR(cycleTotalPaise)}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-subtle)', marginTop: 4 }}>
+                          Resets to ₹0 (Day 1) automatically when your payslip is downloaded.
+                        </div>
+                      </div>
+
+                      <div className="trophy-card">
+                        <span className="badge badge-gold">
+                          <Trophy size={12} /> Yesterday&apos;s Top Performer ({openedStaff.department})
+                        </span>
+                        {top ? (
+                          <div className="row" style={{ marginTop: 8, gap: 10 }}>
+                            <img src={top.staff.portraitUrl} alt={top.staff.fullName} className="avatar avatar-sm" />
+                            <div style={{ fontSize: 13 }}>
+                              <strong>{top.staff.fullName}</strong>
+                              {top.staff.nickname ? ` (${top.staff.nickname})` : ''} topped{' '}
+                              {openedStaff.department} yesterday. Great work!
+                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-muted)' }}>
-                          No top performer recorded for {openedStaff.department} yesterday.
-                        </div>
-                      )}
+                        ) : (
+                          <div style={{ fontSize: 13, marginTop: 6, color: 'var(--text-muted)' }}>
+                            No top performer recorded for {openedStaff.department} yesterday.
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })()}
 
-                {/* VIDEO EDITOR: Yesterday's Top Editor + Google Data Paste Box + Video Count */}
+                {/* VIDEO EDITOR */}
                 {openedStaff.role === 'Video Editor' && (
                   <div className="stack-sm">
                     {yesterdayTopEditor && (
@@ -248,8 +308,8 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
                           <Trophy size={12} /> Yesterday&apos;s Top Editor
                         </span>
                         <div style={{ fontSize: 13, marginTop: 6 }}>
-                          <strong>{yesterdayTopEditor.staff.fullName}</strong> completed the most
-                          videos yesterday (<strong>{yesterdayTopEditor.count} videos</strong>)!
+                          <strong>{yesterdayTopEditor.staff.fullName}</strong> completed{' '}
+                          <strong>{yesterdayTopEditor.count} videos</strong> yesterday!
                         </div>
                       </div>
                     )}
