@@ -297,21 +297,55 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="stack">
-      {/* Center Hero Card — Pixelated "COLLECTIONS." with 3 Stacked KPI Rows (Dark & White Mode Adaptive) */}
-      <div
-        style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 20,
-          padding: '18px 16px',
-          boxShadow: 'var(--shadow-sm)',
-        }}
-        className="stack-sm"
-      >
+      {/* Recessed Circular "Hole" Ring — Live Attendance Progress (Coral-Red #E85D4A Arc) */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+        <div className="neu-ring-well" aria-label="Live Attendance Progress">
+          <svg className="neu-ring-svg" viewBox="0 0 132 132">
+            <circle
+              cx="66"
+              cy="66"
+              r="56"
+              stroke="transparent"
+              strokeWidth="4"
+              fill="none"
+            />
+            <circle
+              cx="66"
+              cy="66"
+              r="56"
+              stroke="#E85D4A"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              fill="none"
+              strokeDasharray={352}
+              strokeDashoffset={
+                352 * (1 - Math.min(1, totalActiveStaff ? presentTodayCount / totalActiveStaff : 0))
+              }
+              style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1)' }}
+            />
+          </svg>
+          <div className="neu-ring-inner">
+            <span className="tabular" style={{ fontSize: 22, fontWeight: 800 }}>
+              {presentTodayCount}/{totalActiveStaff}
+            </span>
+            <span style={{ fontSize: 9, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
+              PRESENT
+            </span>
+          </div>
+        </div>
+        <div className="neu-dots" aria-hidden="true">
+          <span className="neu-dot active" />
+          <span className="neu-dot" />
+          <span className="neu-dot" />
+        </div>
+      </div>
+
+      {/* Center Hero Card — Soft Neumorphic COLLECTIONS. (3 Stacked ₹ KPI Rows) */}
+      <div className="card stack-sm">
         <div
           className="pixel-title"
           style={{
-            fontSize: 'clamp(22px, 6.2vw, 34px)',
+            fontSize: 'clamp(19px, 5.2vw, 26px)',
             color: 'var(--text)',
             textAlign: 'center',
             marginBottom: 4,
@@ -320,83 +354,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
           COLLECTIONS.
         </div>
 
-        {/* 1. DAILY — Emerald Green */}
-        <div
-          style={{
-            background: 'rgba(16, 185, 129, 0.1)',
-            border: '1px solid rgba(16, 185, 129, 0.45)',
-            borderRadius: 14,
-            padding: '12px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
+        {/* 1. DAILY */}
+        <div className="surface-alt row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <span className="badge" style={{ background: '#10B981', color: '#052E16', fontWeight: 800 }}>
-              DAILY
-            </span>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 5 }}>
+            <span className="badge badge-green">DAILY</span>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
               IT: {formatINR(breakdown.dayIT)} | Non-IT: {formatINR(breakdown.dayNonIT)}
             </div>
           </div>
-          <div className="tabular" style={{ fontSize: 22, fontWeight: 900, color: 'var(--text)' }}>
+          <div className="tabular" style={{ fontSize: 21, fontWeight: 800, color: 'var(--text)' }}>
             {formatINR(breakdown.dayIT + breakdown.dayNonIT)}
           </div>
         </div>
 
-        {/* 2. MONTHLY — Cyan / Blue */}
-        <div
-          style={{
-            background: 'rgba(34, 211, 238, 0.1)',
-            border: '1px solid rgba(34, 211, 238, 0.45)',
-            borderRadius: 14,
-            padding: '12px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
+        {/* 2. MONTHLY */}
+        <div className="surface-alt row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <span className="badge" style={{ background: '#22D3EE', color: '#083344', fontWeight: 800 }}>
-              MONTHLY
-            </span>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 5 }}>
+            <span className="badge badge-neutral">MONTHLY</span>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
               IT: {formatINR(breakdown.monthIT)} | Non-IT: {formatINR(breakdown.monthNonIT)}
             </div>
           </div>
-          <div className="tabular" style={{ fontSize: 22, fontWeight: 900, color: 'var(--text)' }}>
+          <div className="tabular" style={{ fontSize: 21, fontWeight: 800, color: 'var(--text)' }}>
             {formatINR(breakdown.monthIT + breakdown.monthNonIT)}
           </div>
         </div>
 
-        {/* 3. YEARLY — Gold / Amber */}
-        <div
-          style={{
-            background: 'rgba(245, 158, 11, 0.1)',
-            border: '1px solid rgba(245, 158, 11, 0.48)',
-            borderRadius: 14,
-            padding: '12px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
+        {/* 3. YEARLY */}
+        <div className="surface-alt row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <span className="badge" style={{ background: '#F59E0B', color: '#451A03', fontWeight: 800 }}>
-              YEARLY
-            </span>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 5 }}>
+            <span className="badge badge-neutral">YEARLY</span>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
               IT: {formatINR(breakdown.yearIT)} | Non-IT: {formatINR(breakdown.yearNonIT)}
             </div>
           </div>
-          <div className="tabular" style={{ fontSize: 22, fontWeight: 900, color: 'var(--text)' }}>
+          <div className="tabular" style={{ fontSize: 21, fontWeight: 800, color: 'var(--text)' }}>
             {formatINR(breakdown.yearIT + breakdown.yearNonIT)}
           </div>
         </div>

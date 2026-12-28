@@ -41,7 +41,6 @@ import { DataLinksView } from './components/DataLinksView';
 import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
-import { DualEarthCollision } from './components/DualEarthCollision';
 import { isFirebaseConfigured } from './lib/firebase';
 import { COLLECTIONS, subscribeCollection } from './lib/firebaseSync';
 import { MoreView } from './components/MoreView';
@@ -49,7 +48,7 @@ import { PaymentModal } from './components/PaymentModal';
 import { StaffFormModal } from './components/StaffFormModal';
 import { PasswordModal } from './components/PasswordModal';
 
-const STORAGE_KEY = 'world-building-wb-state-v4';
+const STORAGE_KEY = 'world-building-wb-state-v5';
 
 function loadInitialState(): AppState {
   try {
@@ -827,27 +826,14 @@ export function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
-          {/* Left Side: Pop-Art Girl App Icon + Outlined WORLDBUILDING Wordmark */}
-          <div className="brand-mark" style={{ gap: 8 }}>
-            <img
-              src="/wb-app-icon-512.png"
-              alt="World Building Icon"
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 9,
-                border: '1px solid rgba(255,255,255,0.28)',
-                objectFit: 'cover',
-                flexShrink: 0,
-              }}
-            />
+          {/* Clean WORLDBUILDING wordmark — no Earths, no fire */}
+          <div className="brand-mark">
             <span
               style={{
-                fontSize: 'clamp(13px, 3.6vw, 17px)',
+                fontSize: 'clamp(14px, 3.8vw, 18px)',
                 fontWeight: 900,
-                letterSpacing: '0.1em',
-                color: 'transparent',
-                WebkitTextStroke: '1px var(--wordmark-stroke)',
+                letterSpacing: '0.12em',
+                color: 'var(--text)',
                 whiteSpace: 'nowrap',
                 lineHeight: 1,
                 userSelect: 'none',
@@ -856,9 +842,6 @@ export function App() {
               WORLDBUILDING
             </span>
           </div>
-
-          {/* Dual Colliding Earths + Fire Blast + Audio + 3D Falling Astronaut */}
-          <DualEarthCollision />
 
           <nav className="desktop-nav" aria-label="Primary navigation">
             {navItems.map((item) => (
@@ -910,7 +893,9 @@ export function App() {
             </button>
             <button
               type="button"
-              className="btn-topbar"
+              role="switch"
+              aria-checked={state.settings.theme !== 'wb-light'}
+              className={`toggle-switch ${state.settings.theme !== 'wb-light' ? 'on' : ''}`}
               onClick={() =>
                 setState((prev) => ({
                   ...prev,
@@ -920,10 +905,10 @@ export function App() {
                   },
                 }))
               }
-              title="Switch Theme"
-              aria-label="Switch Theme"
+              title="Toggle Soft Light / Deep Charcoal Dark Mode"
+              aria-label="Toggle Light and Dark Mode"
             >
-              {state.settings.theme === 'wb-light' ? <Moon size={14} /> : <Sun size={14} />}
+              <span className="toggle-thumb" />
             </button>
           </div>
         </div>

@@ -783,7 +783,7 @@ export function createSeedState(): AppState {
       ownerName: 'Founder & Proprietor',
       ownerPhone: '9848000100',
       ownerEmail: 'WORLDBUILDINGFOUNDER@GMAIL.COM',
-      theme: 'cred-dark',
+      theme: 'wb-light',
       minFullDayHours: 0,
       branches: [
         {
