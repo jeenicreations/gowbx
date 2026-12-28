@@ -181,12 +181,77 @@ img, svg { max-width: 100%; }
   transition: background 0.18s ease, color 0.18s ease;
 }
 
-.bottom-nav button.active[data-tab='home'] { background: var(--tint-home-bg); color: var(--tint-home-text); }
-.bottom-nav button.active[data-tab='staff'] { background: var(--tint-staff-bg); color: var(--tint-staff-text); }
-.bottom-nav button.active[data-tab='attendance'] { background: var(--tint-attend-bg); color: var(--tint-attend-text); }
-.bottom-nav button.active[data-tab='data'] { background: var(--tint-data-bg); color: var(--tint-data-text); }
-.bottom-nav button.active[data-tab='more'] { background: var(--tint-more-bg); color: var(--tint-more-text); }
-.bottom-nav button.active { background: var(--tint-home-bg); color: var(--tint-home-text); }
+.bottom-nav button.active,
+.bottom-nav button.active[data-tab='home'],
+.bottom-nav button.active[data-tab='staff'],
+.bottom-nav button.active[data-tab='attendance'],
+.bottom-nav button.active[data-tab='data'],
+.bottom-nav button.active[data-tab='more'] {
+  background: #0f0f11;
+  color: #ffffff;
+}
+
+/* Swipeable 3-card attendance ring carousel */
+.ring-carousel {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+.ring-carousel::-webkit-scrollbar { display: none; }
+.ring-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Count-badged department / sub-role tab buttons */
+.badge-tab-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.tab-count-pill {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #ffffff;
+  margin-bottom: -5px;
+  z-index: 2;
+}
+.badge-tab-btn {
+  width: 100%;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.72);
+  color: #475569;
+  border-radius: 14px;
+  padding: 10px 8px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.badge-tab-btn.active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
 
 /* ==================== GLASS CARDS & SURFACES ==================== */
 .card {

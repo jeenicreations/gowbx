@@ -48,7 +48,9 @@ export const StaffView: React.FC<StaffViewProps> = ({
   onAddEmergency,
   onDeleteEmergency,
 }) => {
-  const [deptFilter, setDeptFilter] = useState<'BOTH' | Department>('BOTH');
+  const [deptFilter, setDeptFilter] = useState<'IT' | 'Non-IT'>('Non-IT');
+  const [roleFilter, setRoleFilter] = useState<string>('Telecaller');
+  const [selectedCalDate, setSelectedCalDate] = useState<string>(selectedDate);
   const [search, setSearch] = useState('');
   const [profileTab, setProfileTab] = useState<
     'activity' | 'details' | 'idcard' | 'attendance' | 'emergency'
@@ -58,11 +60,24 @@ export const StaffView: React.FC<StaffViewProps> = ({
   const [emNote, setEmNote] = useState('');
   const [emDate, setEmDate] = useState(getTodayIST());
 
+  const countByDept = (d: Department) =>
+    state.staff.filter((s) => s.active && s.department === d).length;
+  const countByRole = (d: Department, r: string) =>
+    state.staff.filter((s) => {
+      if (!s.active || s.department !== d) return false;
+      if (r === 'Telecaller') return s.role === 'Telecaller' || s.role === 'CEO' || s.role === 'Manager';
+      return s.role === r;
+    }).length;
+
   const activeStaff = useMemo(
     () =>
       state.staff.filter((s) => {
-        if (!s.active) return false;
-        if (deptFilter !== 'BOTH' && s.department !== deptFilter) return false;
+        if (!s.active || s.department !== deptFilter) return false;
+        if (roleFilter === 'Telecaller') {
+          if (s.role !== 'Telecaller' && s.role !== 'CEO' && s.role !== 'Manager') return false;
+        } else if (s.role !== roleFilter) {
+          return false;
+        }
         if (!search.trim()) return true;
         const q = search.trim().toLowerCase();
         const alt = q.startsWith('vb') ? 'wb' + q.slice(2) : q;
@@ -78,7 +93,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
           device.includes(q)
         );
       }),
-    [state.staff, deptFilter, search]
+    [state.staff, deptFilter, roleFilter, search]
   );
 
   const selectedStaff = selectedStaffId
@@ -554,41 +569,73 @@ export const StaffView: React.FC<StaffViewProps> = ({
                 const dateKey = `${monthPrefix}-${String(dayNum).padStart(2, '0')}`;
                 const rec = monthAtt.find((a) => a.date === dateKey);
                 const eff = rec ? rec.ownerOverrideStatus || rec.status : '';
-                const bg =
-                  eff === 'Full day' || eff === 'Checked in'
-                    ? 'var(--accent-soft)'
-                    : eff === 'Half day' || eff === 'Late'
-                    ? 'var(--warn-bg)'
-                    : eff === 'Absent'
-                    ? 'var(--danger-bg)'
-                    : 'var(--surface-alt)';
+                const isSelected = selectedCalDate === dateKey;
+                const bg = isSelected
+                  ? 'rgba(15,23,42,0.1)'
+                  : eff === 'Full day' || eff === 'Checked in'
+                  ? 'rgba(16,185,129,0.14)'
+                  : eff === 'Half day' || eff === 'Late'
+                  ? 'rgba(245,158,11,0.14)'
+                  : eff === 'Absent'
+                  ? 'rgba(239,68,68,0.12)'
+                  : 'rgba(248,250,252,0.85)';
                 return (
-                  <div
+                  <button
                     key={dateKey}
+                    type="button"
+                    onClick={() => setSelectedCalDate(dateKey)}
                     style={{
                       background: bg,
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
+                      border: isSelected ? '2px solid #0F172A' : '1px solid rgba(15,23,42,0.08)',
+                      borderRadius: 10,
                       padding: 5,
-                      minHeight: 48,
+                      minHeight: 46,
                       fontSize: 10,
+                      textAlign: 'left',
                     }}
                   >
                     <div style={{ fontWeight: 800 }}>{dayNum}</div>
                     {rec?.checkInUtc && (
-                      <div style={{ color: 'var(--accent-text)', fontSize: 9 }}>
+                      <div style={{ color: '#047857', fontSize: 8.5 }}>
                         {formatTimeIST(rec.checkInUtc)}
                       </div>
                     )}
-                    {rec?.checkOutUtc && (
-                      <div style={{ color: 'var(--text-muted)', fontSize: 9 }}>
-                        {formatTimeIST(rec.checkOutUtc)}
-                      </div>
-                    )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
+
+            {/* Selected Day Check-In / Check-Out / Total Hours Panel */}
+            {(() => {
+              const selRec = monthAtt.find((a) => a.date === selectedCalDate);
+              const totalMonthMinutes = monthAtt.reduce(
+                (sum, a) => sum + (a.durationMinutes || 0),
+                0
+              );
+              return (
+                <>
+                  <div className="surface-alt stack-sm">
+                    <div className="row-between">
+                      <strong style={{ fontSize: 13 }}>{formatDateDisplay(selectedCalDate)}</strong>
+                      <span className="badge badge-neutral">
+                        {selRec ? selRec.ownerOverrideStatus || selRec.status : 'No punch'}
+                      </span>
+                    </div>
+                    <div className="form-grid form-grid-3" style={{ fontSize: 12 }}>
+                      <div><strong>Check-In:</strong> {formatTimeIST(selRec?.checkInUtc)}</div>
+                      <div><strong>Check-Out:</strong> {formatTimeIST(selRec?.checkOutUtc)}</div>
+                      <div><strong>Hours:</strong> {formatDuration(selRec?.durationMinutes)}</div>
+                    </div>
+                  </div>
+                  <div className="kpi-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span className="kpi-label">Total Monthly Hours</span>
+                    <span className="kpi-value tabular" style={{ marginTop: 0 }}>
+                      {formatDuration(totalMonthMinutes)}
+                    </span>
+                  </div>
+                </>
+              );
+            })()}
 
             {/* Detailed Timings List */}
             {attendance.length > 0 && (
@@ -632,22 +679,56 @@ export const StaffView: React.FC<StaffViewProps> = ({
 
   return (
     <div className="stack">
-      <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <div className="seg-group">
-          {(['BOTH', 'IT', 'Non-IT'] as const).map((d) => (
+      {/* Top Department Tabs with Small Count Badges Above */}
+      <div className="row" style={{ gap: 8 }}>
+        {(['IT', 'Non-IT'] as const).map((d) => (
+          <div key={d} className="badge-tab-wrap">
+            <span className="tab-count-pill">{countByDept(d)}</span>
             <button
-              key={d}
               type="button"
-              className={`seg-btn ${deptFilter === d ? 'active' : ''}`}
-              onClick={() => setDeptFilter(d)}
+              className={`badge-tab-btn ${deptFilter === d ? 'active' : ''}`}
+              onClick={() => {
+                setDeptFilter(d);
+                setRoleFilter('Telecaller');
+              }}
             >
               {d}
             </button>
-          ))}
-        </div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAddStaff}>
-          <UserPlus size={14} /> Add staff
+          </div>
+        ))}
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          style={{ marginTop: 14 }}
+          onClick={onOpenAddStaff}
+        >
+          <UserPlus size={14} /> Add
         </button>
+      </div>
+
+      {/* Sub-Role Tabs Directly Below with Small Count Badges Above */}
+      <div className="row" style={{ gap: 8 }}>
+        {(deptFilter === 'IT'
+          ? [
+              { id: 'Telecaller', label: 'Telecalling' },
+              { id: 'Software Developer', label: 'Software Developers' },
+            ]
+          : [
+              { id: 'Telecaller', label: 'Telecalling' },
+              { id: 'Video Editor', label: 'Video Editors' },
+            ]
+        ).map((sub) => (
+          <div key={sub.id} className="badge-tab-wrap">
+            <span className="tab-count-pill">{countByRole(deptFilter, sub.id)}</span>
+            <button
+              type="button"
+              className={`badge-tab-btn ${roleFilter === sub.id ? 'active' : ''}`}
+              onClick={() => setRoleFilter(sub.id)}
+            >
+              {sub.label}
+            </button>
+          </div>
+        ))}
       </div>
 
       <div className="row" style={{ position: 'relative' }}>

@@ -73,6 +73,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenEditorData,
 }) => {
   const [roleView, setRoleView] = useState<'Telecallers' | 'Developers' | 'Editors'>('Telecallers');
+  const [ringIndex, setRingIndex] = useState(0);
   const [globalSearch, setGlobalSearch] = useState('');
   const [detailStaffId, setDetailStaffId] = useState<string | null>(null);
 
@@ -144,19 +145,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
         .reduce((a, p) => a + p.amountPaise, 0),
     [livePayments, selectedDate]
   );
-  const totalActiveStaff = useMemo(
-    () => state.staff.filter((s) => s.active).length,
+  const totalITStaff = useMemo(
+    () => state.staff.filter((s) => s.active && s.department === 'IT').length,
     [state.staff]
   );
-  const presentTodayCount = useMemo(
+  const totalNonITStaff = useMemo(
+    () => state.staff.filter((s) => s.active && s.department === 'Non-IT').length,
+    [state.staff]
+  );
+  const attendedSet = useMemo(
     () =>
       new Set(
         state.attendance
           .filter((a) => !a.deletedAt && a.date === selectedDate && Boolean(a.checkInUtc))
           .map((a) => a.staffId)
-      ).size,
+      ),
     [state.attendance, selectedDate]
   );
+  const presentITCount = useMemo(
+    () => state.staff.filter((s) => s.active && s.department === 'IT' && attendedSet.has(s.id)).length,
+    [state.staff, attendedSet]
+  );
+  const presentNonITCount = useMemo(
+    () => state.staff.filter((s) => s.active && s.department === 'Non-IT' && attendedSet.has(s.id)).length,
+    [state.staff, attendedSet]
+  );
+  const totalActiveStaff = totalITStaff + totalNonITStaff;
+  const presentTodayCount = presentITCount + presentNonITCount;
 
   // Live IT / Non-IT breakdowns for Day, Month, and Year
   const breakdown = useMemo(() => {
@@ -297,46 +312,60 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="stack">
-      {/* Recessed Circular "Hole" Ring — Live Attendance Progress (Coral-Red #E85D4A Arc) */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-        <div className="neu-ring-well" aria-label="Live Attendance Progress">
-          <svg className="neu-ring-svg" viewBox="0 0 132 132">
-            <circle
-              cx="66"
-              cy="66"
-              r="56"
-              stroke="transparent"
-              strokeWidth="4"
-              fill="none"
-            />
-            <circle
-              cx="66"
-              cy="66"
-              r="56"
-              stroke="#E85D4A"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-              fill="none"
-              strokeDasharray={352}
-              strokeDashoffset={
-                352 * (1 - Math.min(1, totalActiveStaff ? presentTodayCount / totalActiveStaff : 0))
-              }
-              style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1)' }}
-            />
-          </svg>
-          <div className="neu-ring-inner">
-            <span className="tabular" style={{ fontSize: 22, fontWeight: 800 }}>
-              {presentTodayCount}/{totalActiveStaff}
-            </span>
-            <span style={{ fontSize: 9, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
-              PRESENT
-            </span>
-          </div>
+      {/* Swipeable 3-Card Attendance Ring Carousel: IT | Non-IT | BOTH */}
+      <div className="card" style={{ padding: '14px 12px' }}>
+        <div
+          className="ring-carousel"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const idx = Math.round(el.scrollLeft / Math.max(el.clientWidth, 1));
+            if (idx !== ringIndex && idx >= 0 && idx <= 2) setRingIndex(idx);
+          }}
+        >
+          {[
+            { label: 'IT Employees', present: presentITCount, total: totalITStaff, color: '#1D4ED8' },
+            { label: 'Non-IT Employees', present: presentNonITCount, total: totalNonITStaff, color: '#047857' },
+            { label: 'BOTH (IT + Non-IT)', present: presentTodayCount, total: totalActiveStaff, color: '#0F172A' },
+          ].map((item) => {
+            const ratio = item.total > 0 ? Math.min(1, item.present / item.total) : 0;
+            return (
+              <div key={item.label} className="ring-slide">
+                <div className="neu-ring-well" aria-label={item.label}>
+                  <svg className="neu-ring-svg" viewBox="0 0 132 132">
+                    <circle cx="66" cy="66" r="56" stroke="rgba(15,23,42,0.08)" strokeWidth="5" fill="none" />
+                    <circle
+                      cx="66"
+                      cy="66"
+                      r="56"
+                      stroke={item.color}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      fill="none"
+                      strokeDasharray={352}
+                      strokeDashoffset={352 * (1 - ratio)}
+                      style={{ transition: 'stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1)' }}
+                    />
+                  </svg>
+                  <div className="neu-ring-inner">
+                    <span className="tabular" style={{ fontSize: 20, fontWeight: 800 }}>
+                      {item.present}/{item.total}
+                    </span>
+                    <span style={{ fontSize: 9, fontWeight: 700, color: '#64748B', letterSpacing: '0.06em' }}>
+                      PRESENT
+                    </span>
+                  </div>
+                </div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>{item.label}</div>
+              </div>
+            );
+          })}
         </div>
-        <div className="neu-dots" aria-hidden="true">
-          <span className="neu-dot active" />
-          <span className="neu-dot" />
-          <span className="neu-dot" />
+        <div className="row" style={{ justifyContent: 'center', marginTop: 6 }}>
+          <div className="neu-dots" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className={`neu-dot ${ringIndex === i ? 'active' : ''}`} />
+            ))}
+          </div>
         </div>
       </div>
 
@@ -749,20 +778,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <img src={t.portraitUrl} alt={t.fullName} className="avatar" />
                     <div style={{ minWidth: 0 }}>
                       <div className="staff-name">
-                        {t.fullName}
-                        {t.nickname ? (
-                          <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>
-                            {' '}
-                            · {t.nickname}
-                          </span>
-                        ) : null}
+                        {t.nickname || t.fullName}
                       </div>
                       <div className="staff-meta">
+                        <span style={{ fontWeight: 600 }}>{t.fullName}</span>
                         <span className="badge badge-neutral">{t.id}</span>
                         <span className={`badge ${t.department === 'IT' ? 'badge-it' : 'badge-nonit'}`}>
                           {t.department}
                         </span>
-                        <span>{entries.length} entry today</span>
+                        <span>{entries.length} entry</span>
                       </div>
                     </div>
                   </div>

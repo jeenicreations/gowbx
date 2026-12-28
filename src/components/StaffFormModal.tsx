@@ -72,6 +72,9 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   const [nickname, setNickname] = useState('');
   const [nicknamePhones, setNicknamePhones] = useState<string[]>(['']);
   const [joiningDate, setJoiningDate] = useState(getTodayIST());
+  const [joinYear, setJoinYear] = useState(getTodayIST().slice(0, 4));
+  const [joinMonth, setJoinMonth] = useState(getTodayIST().slice(5, 7));
+  const [joinDay, setJoinDay] = useState(getTodayIST().slice(8, 10));
   const [dobYear, setDobYear] = useState('2000');
   const [dobMonth, setDobMonth] = useState('01');
   const [dobDay, setDobDay] = useState('01');
@@ -126,6 +129,10 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
         editingStaff.nicknamePhones?.length ? editingStaff.nicknamePhones : ['']
       );
       setJoiningDate(editingStaff.joiningDate);
+      const [jy = '2026', jm = '01', jd = '01'] = (editingStaff.joiningDate || getTodayIST()).split('-');
+      setJoinYear(jy);
+      setJoinMonth(jm);
+      setJoinDay(jd);
       const [y = '2000', m = '01', d = '01'] = (editingStaff.dob || '2000-01-01').split('-');
       setDobYear(y);
       setDobMonth(m);
@@ -175,6 +182,10 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setNickname('');
       setNicknamePhones(['']);
       setJoiningDate(getTodayIST());
+      const [tj = '2026', tm = '01', td = '01'] = getTodayIST().split('-');
+      setJoinYear(tj);
+      setJoinMonth(tm);
+      setJoinDay(td);
       setDobYear('2000');
       setDobMonth('01');
       setDobDay('01');
@@ -316,7 +327,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
             : [],
         department,
         role,
-        joiningDate: joiningDate || getTodayIST(),
+        joiningDate: `${joinYear}-${joinMonth}-${joinDay}` || joiningDate || getTodayIST(),
         dob: `${dobYear}-${dobMonth}-${dobDay}`,
         portraitUrl: portraitUrl || makeInitialsAvatar(displayName),
         phone: phone.trim(),
@@ -393,7 +404,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="stack">
-          {/* Portrait */}
+          {/* Portrait: Side-by-side Camera & Gallery buttons */}
           <div className="surface-alt row-wrap" style={{ gap: 12 }}>
             <img
               src={portraitUrl || makeInitialsAvatar(fullName)}
@@ -401,17 +412,28 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
               className="avatar avatar-lg"
             />
             <div className="stack-sm" style={{ flex: 1, minWidth: 180 }}>
-              <div style={{ fontSize: 12, fontWeight: 700 }}>Front-facing profile photo</div>
-              <label className="btn btn-secondary btn-sm" style={{ width: 'fit-content' }}>
-                <Upload size={14} /> Camera / Upload portrait
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="user"
-                  style={{ display: 'none' }}
-                  onChange={(e) => handlePortraitUpload(e.target.files?.[0])}
-                />
-              </label>
+              <div style={{ fontSize: 12, fontWeight: 700 }}>Profile Photo</div>
+              <div className="row" style={{ gap: 8 }}>
+                <label className="btn btn-secondary btn-sm" style={{ flex: 1 }}>
+                  <Upload size={14} /> Camera
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="user"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handlePortraitUpload(e.target.files?.[0])}
+                  />
+                </label>
+                <label className="btn btn-secondary btn-sm" style={{ flex: 1 }}>
+                  <Upload size={14} /> Gallery
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handlePortraitUpload(e.target.files?.[0])}
+                  />
+                </label>
+              </div>
             </div>
           </div>
 
@@ -421,14 +443,25 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
               <label>Full Name</label>
               <input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
             </div>
-            <div className="field">
-              <label>Joining Date</label>
-              <input
-                type="date"
-                className="input"
-                value={joiningDate}
-                onChange={(e) => setJoiningDate(e.target.value)}
-              />
+            <div className="field" style={{ gridColumn: '1 / -1' }}>
+              <label>Joining Date (Year | Month | Date)</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+                <select className="select" value={joinYear} onChange={(e) => setJoinYear(e.target.value)}>
+                  {YEARS.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+                <select className="select" value={joinMonth} onChange={(e) => setJoinMonth(e.target.value)}>
+                  {MONTHS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+                <select className="select" value={joinDay} onChange={(e) => setJoinDay(e.target.value)}>
+                  {DAYS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {/* Side-by-side Date of Birth rotating/scroll pickers: Year | Month | Date */}

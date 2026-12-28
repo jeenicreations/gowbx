@@ -55,7 +55,8 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
   onAddEditorWork,
   onSendMessage,
 }) => {
-  const [deptFilter, setDeptFilter] = useState<Department>('IT');
+  const [deptFilter, setDeptFilter] = useState<Department>('Non-IT');
+  const [roleFilter, setRoleFilter] = useState<string>('Telecaller');
   const [openedStaff, setOpenedStaff] = useState<StaffMember | null>(initialOpenedStaff);
   const [faceVerified, setFaceVerified] = useState(Boolean(initialOpenedStaff));
 
@@ -71,9 +72,25 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
   const weekStartKey = addDaysToDateKey(selectedDate, -6);
   const monthPrefix = getMonthPrefix(selectedDate);
 
+  const countByDept = (d: Department) =>
+    state.staff.filter((s) => s.active && s.department === d).length;
+  const countByRole = (d: Department, r: string) =>
+    state.staff.filter((s) => {
+      if (!s.active || s.department !== d) return false;
+      if (r === 'Telecaller') return s.role === 'Telecaller' || s.role === 'CEO' || s.role === 'Manager';
+      return s.role === r;
+    }).length;
+
   const deptStaff = useMemo(
-    () => state.staff.filter((s) => s.active && s.department === deptFilter),
-    [state.staff, deptFilter]
+    () =>
+      state.staff.filter((s) => {
+        if (!s.active || s.department !== deptFilter) return false;
+        if (roleFilter === 'Telecaller') {
+          return s.role === 'Telecaller' || s.role === 'CEO' || s.role === 'Manager';
+        }
+        return s.role === roleFilter;
+      }),
+    [state.staff, deptFilter, roleFilter]
   );
 
   // Yesterday's Top Performer STRICTLY inside the employee's OWN department
@@ -435,27 +452,48 @@ export const DataLinksView: React.FC<DataLinksViewProps> = ({
 
   return (
     <div className="stack">
-      <div className="card card-tight stack-sm">
-        <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <div className="seg-group" role="tablist" aria-label="Department filter">
-            {(['IT', 'Non-IT'] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={`seg-btn ${deptFilter === d ? 'active' : ''}`}
-                onClick={() => setDeptFilter(d)}
-              >
-                {d}
-              </button>
-            ))}
+      {/* Department Tabs with Small Count Badges Above */}
+      <div className="row" style={{ gap: 8 }}>
+        {(['IT', 'Non-IT'] as const).map((d) => (
+          <div key={d} className="badge-tab-wrap">
+            <span className="tab-count-pill">{countByDept(d)}</span>
+            <button
+              type="button"
+              className={`badge-tab-btn ${deptFilter === d ? 'active' : ''}`}
+              onClick={() => {
+                setDeptFilter(d);
+                setRoleFilter('Telecaller');
+              }}
+            >
+              {d}
+            </button>
           </div>
-          <span className="badge badge-neutral">
-            {deptFilter} Data Links ({deptStaff.length})
-          </span>
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
-          Every employee (Telecaller, Software Developer, Video Editor) has a working personal Data Link.
-        </div>
+        ))}
+      </div>
+
+      {/* Sub-Role Tabs with Small Count Badges Above */}
+      <div className="row" style={{ gap: 8 }}>
+        {(deptFilter === 'IT'
+          ? [
+              { id: 'Telecaller', label: 'Telecalling' },
+              { id: 'Software Developer', label: 'Software Developers' },
+            ]
+          : [
+              { id: 'Telecaller', label: 'Telecalling' },
+              { id: 'Video Editor', label: 'Video Editors' },
+            ]
+        ).map((sub) => (
+          <div key={sub.id} className="badge-tab-wrap">
+            <span className="tab-count-pill">{countByRole(deptFilter, sub.id)}</span>
+            <button
+              type="button"
+              className={`badge-tab-btn ${roleFilter === sub.id ? 'active' : ''}`}
+              onClick={() => setRoleFilter(sub.id)}
+            >
+              {sub.label}
+            </button>
+          </div>
+        ))}
       </div>
 
       <div className="stack-sm">
