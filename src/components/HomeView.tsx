@@ -722,6 +722,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Telecallers List (Today + Multi-Day + Monthly Totals side-by-side) */}
       {roleView === 'Telecallers' && (
         <div className="stack-sm">
+          {telecallerRows.length === 0 && (
+            <div className="card stack-sm" style={{ textAlign: 'center', padding: '24px 16px' }}>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>
+                No staff added yet — Tap + Add Staff to begin
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                First employee ID will start cleanly from <strong>WB001</strong>.
+              </div>
+              <div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAddStaff}>
+                  <UserPlus size={14} /> + Add Staff
+                </button>
+              </div>
+            </div>
+          )}
           {telecallerRows.map(
             ({ staff: t, entries, dayTotalPaise, multiDayTotalPaise, distinctDays, monthTotalPaise }) => (
               <div key={t.id} className="card card-tight stack-sm">

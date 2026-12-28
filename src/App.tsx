@@ -48,7 +48,7 @@ import { PaymentModal } from './components/PaymentModal';
 import { StaffFormModal } from './components/StaffFormModal';
 import { PasswordModal } from './components/PasswordModal';
 
-const STORAGE_KEY = 'world-building-wb-state-v5';
+const STORAGE_KEY = 'world-building-wb-clean-v1';
 
 function loadInitialState(): AppState {
   try {
