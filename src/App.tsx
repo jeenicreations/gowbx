@@ -41,6 +41,7 @@ import { DataLinksView } from './components/DataLinksView';
 import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
+import { SteveAssistant } from './components/SteveAssistant';
 import { isFirebaseConfigured } from './lib/firebase';
 import { COLLECTIONS, subscribeCollection, syncStaffToCloud } from './lib/firebaseSync';
 import { MoreView } from './components/MoreView';
@@ -92,6 +93,7 @@ export function App() {
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
 
   const [pendingAction, setPendingAction] = useState<PendingDestructiveAction | null>(null);
+  const [steveCmd, setSteveCmd] = useState<{ type: 'weekly-read' | 'weekly-pdf' } | null>(null);
 
   useEffect(() => {
     try {
@@ -953,6 +955,7 @@ export function App() {
               setMoreSection('editor-data');
               setActiveTab('more');
             }}
+            onTriggerSteveWeekly={(type) => setSteveCmd({ type })}
           />
         )}
 
@@ -1288,6 +1291,14 @@ export function App() {
       />
 
       {toast && <div className="toast" role="status">{toast}</div>}
+
+      {/* Owner-only Steve / Captain Rogers Voice AI Assistant & Cyber-Green HUD */}
+      <SteveAssistant
+        state={state}
+        selectedDate={selectedDate}
+        externalCommand={steveCmd}
+        onClearExternalCommand={() => setSteveCmd(null)}
+      />
     </div>
   );
 }

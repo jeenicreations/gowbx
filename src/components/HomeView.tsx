@@ -28,6 +28,7 @@ import {
   isBirthdayToday,
   isValidHttpsUrl,
 } from '../utils/format';
+import { WeeklySteveCard } from './WeeklySteveCard';
 
 interface HomeViewProps {
   state: AppState;
@@ -52,6 +53,7 @@ interface HomeViewProps {
   onAddDevProject: (staffId: string, date: string, projectName: string, url: string) => void;
   onRequestDeleteDevProject: (id: string, label: string) => void;
   onOpenEditorData: () => void;
+  onTriggerSteveWeekly?: (type: 'weekly-read' | 'weekly-pdf') => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -71,6 +73,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onAddDevProject,
   onRequestDeleteDevProject,
   onOpenEditorData,
+  onTriggerSteveWeekly,
 }) => {
   const [roleView, setRoleView] = useState<'Telecallers' | 'Developers' | 'Editors'>('Telecallers');
   const [ringIndex, setRingIndex] = useState(0);
@@ -501,6 +504,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Steve / Captain Rogers Weekly Performance & Low-Performer Update Card */}
+      {onTriggerSteveWeekly && (
+        <WeeklySteveCard
+          state={state}
+          selectedDate={selectedDate}
+          onAskSteveRead={() => onTriggerSteveWeekly('weekly-read')}
+          onOpenWeeklyPdf={() => onTriggerSteveWeekly('weekly-pdf')}
+        />
+      )}
 
       {/* Global Top Search Bar */}
       <div className="card card-tight" style={{ position: 'relative' }}>
