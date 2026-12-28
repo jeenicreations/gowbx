@@ -129,6 +129,35 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [state.staff, selectedDate]
   );
 
+  // Live per-department daily totals & attendance headcount for 4-column kinetic strip
+  const itDayPaise = useMemo(
+    () =>
+      livePayments
+        .filter((p) => p.date === selectedDate && p.departmentAtCollection === 'IT')
+        .reduce((a, p) => a + p.amountPaise, 0),
+    [livePayments, selectedDate]
+  );
+  const nonItDayPaise = useMemo(
+    () =>
+      livePayments
+        .filter((p) => p.date === selectedDate && p.departmentAtCollection === 'Non-IT')
+        .reduce((a, p) => a + p.amountPaise, 0),
+    [livePayments, selectedDate]
+  );
+  const totalActiveStaff = useMemo(
+    () => state.staff.filter((s) => s.active).length,
+    [state.staff]
+  );
+  const presentTodayCount = useMemo(
+    () =>
+      new Set(
+        state.attendance
+          .filter((a) => !a.deletedAt && a.date === selectedDate && Boolean(a.checkInUtc))
+          .map((a) => a.staffId)
+      ).size,
+    [state.attendance, selectedDate]
+  );
+
   // Revenue KPIs strictly from real payments using integer paise
   const kpis = useMemo(() => {
     let dayPaise = 0;
@@ -254,6 +283,96 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="stack">
+      {/* A) Diagonal Split Hero — Hot Pink (#FF1E6E) & Emerald Teal (#10B981) */}
+      <div className="wb-diag-hero" aria-label="WORLD BUILDING Live Hero">
+        <div className="wb-outline-word">WORK</div>
+        <span className="wb-hero-ripple" />
+        <span className="wb-hero-ripple" style={{ animationDelay: '0.6s' }} />
+        <span className="wb-hero-ripple" style={{ animationDelay: '1.2s' }} />
+        <div className="wb-hero-lens">
+          <img src="/wb-logo.svg" alt="WORLD BUILDING" style={{ width: 58, height: 58, objectFit: 'contain' }} />
+        </div>
+      </div>
+
+      {/* B) 4-Column Vertical Color-Blocked KPI Strip (NO $ — Strictly ₹!) */}
+      <div className="wb-kpi-4">
+        <button
+          type="button"
+          className="wb-kpi-block"
+          style={{ background: '#FF5E1A', animationDelay: '0s', textAlign: 'left' }}
+          onClick={() => onChangeDeptFilter('IT')}
+        >
+          <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: '0.08em' }}>IT</span>
+          <span className="tabular" style={{ fontSize: 22, fontWeight: 900, marginTop: 4 }}>
+            {formatINR(itDayPaise)}
+          </span>
+          <span className="wb-black-pill">Open IT</span>
+        </button>
+
+        <button
+          type="button"
+          className="wb-kpi-block"
+          style={{ background: '#FF1E6E', animationDelay: '0.07s', textAlign: 'left' }}
+          onClick={() => onChangeDeptFilter('Non-IT')}
+        >
+          <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: '0.08em' }}>NON-IT</span>
+          <span className="tabular" style={{ fontSize: 22, fontWeight: 900, marginTop: 4 }}>
+            {formatINR(nonItDayPaise)}
+          </span>
+          <span className="wb-black-pill">Open Non-IT</span>
+        </button>
+
+        <button
+          type="button"
+          className="wb-kpi-block"
+          style={{ background: '#10B981', animationDelay: '0.14s', textAlign: 'left' }}
+          onClick={() => onChangeDeptFilter('BOTH')}
+        >
+          <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: '0.08em' }}>BOTH</span>
+          <span className="tabular" style={{ fontSize: 22, fontWeight: 900, marginTop: 4 }}>
+            {formatINR(itDayPaise + nonItDayPaise)}
+          </span>
+          <span className="wb-black-pill">View Both</span>
+        </button>
+
+        <div
+          className="wb-kpi-block"
+          style={{ background: '#F5F2EB', animationDelay: '0.21s', textAlign: 'left' }}
+        >
+          <span style={{ fontSize: 11, fontWeight: 900, letterSpacing: '0.08em' }}>PRESENT</span>
+          <span className="tabular" style={{ fontSize: 24, fontWeight: 900, marginTop: 4 }}>
+            {presentTodayCount}/{totalActiveStaff}
+          </span>
+          <span className="wb-black-pill">Attendance</span>
+        </div>
+      </div>
+
+      {/* D) Dual Animated Circular Dials — Ongole Branch 1 (IT) & Branch 2 (Non-IT) */}
+      <div className="wb-dials-card">
+        <div className="wb-dials-line" />
+        <div className="row-between" style={{ position: 'relative', zIndex: 2, flexWrap: 'wrap', gap: 12 }}>
+          <div className="row" style={{ gap: 10 }}>
+            <div className="wb-dial-node" style={{ boxShadow: '0 0 0 5px rgba(255,30,110,0.32)' }}>B1</div>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 900 }}>Ongole Branch 1</div>
+              <div style={{ fontSize: 11, color: '#3F3F46' }}>IT Team · 100m geofence</div>
+            </div>
+          </div>
+          <div className="row" style={{ gap: 10 }}>
+            <div
+              className="wb-dial-node"
+              style={{ boxShadow: '0 0 0 5px rgba(16,185,129,0.32)', animationDelay: '0.5s' }}
+            >
+              B2
+            </div>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 900 }}>Ongole Branch 2</div>
+              <div style={{ fontSize: 11, color: '#3F3F46' }}>Non-IT Team · 100m geofence</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Global Top Search Bar */}
       <div className="card card-tight" style={{ position: 'relative' }}>
         <div className="row" style={{ position: 'relative' }}>
@@ -408,51 +527,63 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* Yesterday's Recognition Card (Clean English) */}
-      <div className="trophy-grid">
-        {recognition.map((rec) => (
-          <div key={rec.dept} className="trophy-card">
-            <div className="row-between" style={{ marginBottom: 6 }}>
-              <span className="badge badge-gold">
-                <Trophy size={12} /> Yesterday&apos;s Top {rec.dept} Performer
-              </span>
-              <span style={{ fontSize: 11, color: 'var(--text-subtle)' }}>
-                {formatDateDisplay(yesterdayKey)}
-              </span>
-            </div>
-            {rec.winners.length === 0 ? (
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                No winner — ₹0 recorded for {rec.dept} yesterday.
+      {/* C) Concentric Ripple Celebration — Yesterday's Top Performer (LOUD Style) */}
+      <div className="wb-loud-card">
+        {/* Subtle floating geometric confetti triangles */}
+        <span className="wb-confetti" style={{ top: 10, right: 20, borderLeft: '6px solid transparent', borderRight: '6px solid transparent', borderBottom: '11px solid #FF5E1A' }} />
+        <span className="wb-confetti" style={{ bottom: 14, right: 56, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: '10px solid #10B981', animationDelay: '0.7s' }} />
+        <span className="wb-confetti" style={{ top: 18, right: 90, borderLeft: '5px solid transparent', borderRight: '5px solid transparent', borderBottom: '9px solid #FF1E6E', animationDelay: '1.2s' }} />
+
+        <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: '-0.03em', color: '#0A0A0A', marginBottom: 10, lineHeight: 1 }}>
+          T<span className="wb-target-ring" />P
+          <span style={{ fontSize: 12, fontWeight: 800, marginLeft: 10, letterSpacing: '0.06em', color: '#52525B' }}>
+            YESTERDAY&apos;S PERFORMERS
+          </span>
+        </div>
+
+        <div className="trophy-grid">
+          {recognition.map((rec) => (
+            <div key={rec.dept} className="trophy-card" style={{ border: '1.5px solid #0A0A0A' }}>
+              <div className="row-between" style={{ marginBottom: 6 }}>
+                <span className="badge" style={{ background: rec.dept === 'IT' ? '#FF5E1A' : '#FF1E6E', color: '#FFFFFF' }}>
+                  <Trophy size={12} /> {rec.dept} Top
+                </span>
+                <span style={{ fontSize: 11, color: '#52525B' }}>
+                  {formatDateDisplay(yesterdayKey)}
+                </span>
               </div>
-            ) : (
-              <div className="stack-sm">
-                {rec.winners.map((w) => {
-                  const amtStr = formatINR(w.amountPaise);
-                  return (
-                    <div key={w.staff.id} className="row">
-                      <img src={w.staff.portraitUrl} alt={w.staff.fullName} className="avatar avatar-sm" />
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontSize: 13, fontWeight: 800 }}>
-                          {w.staff.fullName}{' '}
-                          <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>
-                            ({w.staff.nickname || w.staff.id})
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          Topped yesterday&apos;s {rec.dept} collections with{' '}
-                          <strong className="tabular" style={{ color: 'var(--gold)' }}>
-                            {amtStr}
-                          </strong>
-                          {rec.winners.length > 1 ? ' (Tie)' : ''}. Great work!
+              {rec.winners.length === 0 ? (
+                <div style={{ fontSize: 12, color: '#52525B' }}>
+                  No winner — ₹0 recorded for {rec.dept} yesterday.
+                </div>
+              ) : (
+                <div className="stack-sm">
+                  {rec.winners.map((w) => {
+                    const amtStr = formatINR(w.amountPaise);
+                    return (
+                      <div key={w.staff.id} className="row">
+                        <img src={w.staff.portraitUrl} alt={w.staff.fullName} className="avatar avatar-sm" />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: 13, fontWeight: 800 }}>
+                            {w.staff.fullName}{' '}
+                            <span style={{ color: '#52525B', fontWeight: 600 }}>
+                              ({w.staff.nickname || w.staff.id})
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 12, color: '#3F3F46' }}>
+                            Topped yesterday&apos;s {rec.dept} collections with{' '}
+                            <strong className="tabular">{amtStr}</strong>
+                            {rec.winners.length > 1 ? ' (Tie)' : ''}.
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ))}
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Role Tabs */}

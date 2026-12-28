@@ -111,8 +111,14 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
   const dataLinkUrl = `/data/${staff.id}/${staff.dataLinkToken || staff.id}`;
 
   return (
-    <div className="scanner-overlay" role="main">
-      <div className="row-between">
+    <div className="scanner-overlay" style={{ background: '#0A0A0A', position: 'fixed', overflow: 'hidden' }} role="main">
+      {/* Subtle floating confetti triangles in Pink, Teal, and Orange (KICK style) */}
+      <span className="wb-confetti" style={{ top: '12%', left: '8%', borderLeft: '7px solid transparent', borderRight: '7px solid transparent', borderBottom: '13px solid #FF1E6E' }} />
+      <span className="wb-confetti" style={{ top: '18%', right: '10%', borderLeft: '6px solid transparent', borderRight: '6px solid transparent', borderBottom: '11px solid #10B981', animationDelay: '0.6s' }} />
+      <span className="wb-confetti" style={{ bottom: '20%', left: '12%', borderLeft: '6px solid transparent', borderRight: '6px solid transparent', borderBottom: '11px solid #FF5E1A', animationDelay: '1.1s' }} />
+      <span className="wb-confetti" style={{ bottom: '16%', right: '9%', borderLeft: '7px solid transparent', borderRight: '7px solid transparent', borderBottom: '12px solid #FF1E6E', animationDelay: '1.5s' }} />
+
+      <div className="row-between" style={{ position: 'relative', zIndex: 2 }}>
         <img src="/wb-logo.svg" alt="WORLD BUILDING" style={{ height: 34 }} />
         <div style={{ textAlign: 'right', fontSize: 12 }}>
           <div style={{ fontWeight: 800 }}>
