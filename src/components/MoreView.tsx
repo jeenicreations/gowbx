@@ -26,7 +26,9 @@ import {
   HelpCircle,
   LogOut,
   MapPin,
+  Video,
 } from 'lucide-react';
+import { CctvMonitorView } from './CctvMonitorView';
 import {
   AppState,
   LeadershipMember,
@@ -184,6 +186,16 @@ export const MoreView: React.FC<MoreViewProps> = ({
               </span>
             </button>
           )}
+          <button type="button" className="list-row" onClick={() => onChangeSection('cctv')}>
+            <span className="list-row-left">
+              <Video size={20} strokeWidth={1.75} />
+              <span>Smart CCTV Monitor</span>
+            </span>
+            <span className="list-row-right">
+              <span>2 branches</span>
+              <ChevronRight size={18} />
+            </span>
+          </button>
           <button type="button" className="list-row" onClick={() => onChangeSection('messages')}>
             <span className="list-row-left">
               <Bell size={20} strokeWidth={1.75} />
@@ -287,6 +299,16 @@ export const MoreView: React.FC<MoreViewProps> = ({
       <strong style={{ fontSize: 15 }}>{title}</strong>
     </div>
   );
+
+  if (section === 'cctv') {
+    return (
+      <CctvMonitorView
+        state={state}
+        onBack={() => onChangeSection('menu')}
+        onToast={(msg) => onCopyText('', msg)}
+      />
+    );
+  }
 
   if (section === 'messages') {
     return (

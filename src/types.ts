@@ -351,6 +351,7 @@ export type MoreSection =
   | 'trash'
   | 'salary-slips'
   | 'messages'
+  | 'cctv'
   | 'audit'
   | 'owner'
   | 'settings';

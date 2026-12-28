@@ -61,8 +61,13 @@ service cloud.firestore {
 
     // Company settings & Ongole branches
     match /settings/{docId} {
-      allow read: if isSignedIn();
+      allow read: if docId == 'cameras' ? isOwner() : isSignedIn();
       allow write: if isOwner();
+    }
+
+    // Owner-only Smart CCTV activity & audio summary analytics
+    match /cctvAnalytics/{docId} {
+      allow read, write: if isOwner();
     }
   }
 }
