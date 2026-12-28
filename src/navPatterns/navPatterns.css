@@ -1,0 +1,244 @@
+/* Anti-shake, GPU-only layout rules for "7 Navigation Patterns" */
+.np-root {
+  min-height: 100dvh;
+  overflow-x: hidden;
+  background-color: #f2efe9;
+  color: #111111;
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.4s ease, color 0.4s ease;
+}
+
+.np-root button,
+.np-root a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.np-topbar {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+.np-progress-track {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 18px;
+  flex-shrink: 0;
+}
+
+.np-progress-pill {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(17, 17, 17, 0.12);
+  overflow: hidden;
+}
+
+.np-progress-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.4s ease;
+}
+
+.np-main {
+  flex: 1;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 18px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+/* Fixed stable iPhone 390x844-aspect frame (scaled smoothly with transform only!) */
+.np-phone-stage {
+  position: relative;
+  width: 312px;
+  height: 612px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .np-phone-stage {
+    width: min(336px, calc(100vw - 24px));
+    height: 580px;
+  }
+}
+
+.np-phone {
+  width: 100%;
+  height: 100%;
+  border-radius: 44px;
+  border: 6px solid #1a1a1a;
+  background: #f9f7f3;
+  box-shadow: 0 24px 60px rgba(17, 17, 17, 0.16);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: background-color 0.4s ease;
+}
+
+.np-statusbar {
+  height: 36px;
+  padding: 0 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #111111;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+}
+
+.np-notch {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  width: 84px;
+  height: 20px;
+  border-radius: 999px;
+  background: #1a1a1a;
+}
+
+.np-ghost-num {
+  position: absolute;
+  right: max(12px, 4vw);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: clamp(140px, 24vw, 280px);
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0.14;
+  pointer-events: none;
+  user-select: none;
+  letter-spacing: -0.05em;
+  transition: color 0.4s ease;
+}
+
+.np-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.np-ctrl-btn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(17, 17, 17, 0.14);
+  background: #ede9e0;
+  color: #111111;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.15s ease;
+}
+
+.np-ctrl-btn:active {
+  transform: scale(0.96);
+}
+
+.np-ctrl-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.np-jump-pill {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(17, 17, 17, 0.12);
+  background: #ede9e0;
+  color: #111111;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.25s ease, color 0.25s ease, transform 0.15s ease;
+}
+
+.np-jump-pill:active {
+  transform: scale(0.94);
+}
+
+.np-example-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  border: 1px solid rgba(17, 17, 17, 0.12);
+  background: #ede9e0;
+  color: #111111;
+}
+
+.np-map-bg {
+  background-color: #dce9e4;
+  background-image:
+    linear-gradient(rgba(11, 94, 99, 0.1) 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgba(11, 94, 99, 0.1) 1.5px, transparent 1.5px);
+  background-size: 38px 38px;
+}
+
+@keyframes npLocPulse {
+  0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0.8; }
+  100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+}
+
+.np-loc-pulse {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(11, 94, 99, 0.45);
+  animation: npLocPulse 1.9s ease-out infinite;
+  pointer-events: none;
+}
+
+.np-fan-mini {
+  width: 58px;
+  height: 112px;
+  border-radius: 12px;
+  border: 2.5px solid #1a1a1a;
+  box-shadow: 0 12px 24px rgba(17, 17, 17, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 12px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
