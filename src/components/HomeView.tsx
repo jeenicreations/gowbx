@@ -283,178 +283,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="stack">
-      {/* Mobile Hero Visual — W [Glowing Red Earth] R K + Reaching Hands */}
+      {/* Exact Original Hero Artwork — W [Glowing Red Earth] R K + Astronaut Hands */}
       <div
         aria-label="WORLD BUILDING WORK Hero"
         style={{
           position: 'relative',
           borderRadius: 20,
           overflow: 'hidden',
-          minHeight: 196,
-          backgroundColor: '#070709',
-          backgroundImage:
-            'linear-gradient(to right, rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.045) 1px, transparent 1px)',
-          backgroundSize: '26px 26px',
+          background: '#050507',
           border: '1px solid rgba(255,255,255,0.12)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '28px 14px',
         }}
       >
-        {/* Subtle crimson atmospheric radial glow */}
-        <div
+        <img
+          src="/wb-hero-work.png"
+          alt="WORK — WORLD BUILDING"
           style={{
-            position: 'absolute',
-            width: 240,
-            height: 240,
-            borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(220,38,38,0.42) 0%, rgba(185,28,28,0.16) 40%, transparent 72%)',
-            pointerEvents: 'none',
+            width: '100%',
+            maxWidth: 460,
+            height: 'auto',
+            display: 'block',
+            objectFit: 'contain',
           }}
         />
-
-        {/* Bottom-left stylized hand reaching toward Red Earth beside W */}
-        <svg
-          width="118"
-          height="92"
-          viewBox="0 0 118 92"
-          fill="none"
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            left: -4,
-            bottom: -6,
-            opacity: 0.9,
-            pointerEvents: 'none',
-          }}
-        >
-          <path
-            d="M-6 86 L24 62 C34 54, 44 48, 52 47 C58 46, 62 49, 60 52 C57 55, 50 56, 46 58 C53 56, 66 50, 74 47 C79 45, 82 48, 79 52 C74 56, 62 61, 56 64 C66 60, 78 55, 85 54 C89 54, 90 58, 86 61 C79 65, 65 69, 57 72 C65 70, 75 68, 80 69 C83 70, 82 74, 77 75 C67 78, 50 81, 36 88 L-6 96 Z"
-            fill="url(#handL)"
-            stroke="rgba(255,100,100,0.45)"
-            strokeWidth="1"
-          />
-          <defs>
-            <linearGradient id="handL" x1="0" y1="90" x2="88" y2="50" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#1A1A22" />
-              <stop offset="68%" stopColor="#3F3F46" />
-              <stop offset="100%" stopColor="#F87171" />
-            </linearGradient>
-          </defs>
-        </svg>
-
-        {/* Top-right stylized hand reaching toward Red Earth beside K */}
-        <svg
-          width="118"
-          height="92"
-          viewBox="0 0 118 92"
-          fill="none"
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            right: -4,
-            top: -6,
-            transform: 'rotate(180deg)',
-            opacity: 0.9,
-            pointerEvents: 'none',
-          }}
-        >
-          <path
-            d="M-6 86 L24 62 C34 54, 44 48, 52 47 C58 46, 62 49, 60 52 C57 55, 50 56, 46 58 C53 56, 66 50, 74 47 C79 45, 82 48, 79 52 C74 56, 62 61, 56 64 C66 60, 78 55, 85 54 C89 54, 90 58, 86 61 C79 65, 65 69, 57 72 C65 70, 75 68, 80 69 C83 70, 82 74, 77 75 C67 78, 50 81, 36 88 L-6 96 Z"
-            fill="url(#handR)"
-            stroke="rgba(255,100,100,0.45)"
-            strokeWidth="1"
-          />
-          <defs>
-            <linearGradient id="handR" x1="0" y1="90" x2="88" y2="50" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#1A1A22" />
-              <stop offset="68%" stopColor="#3F3F46" />
-              <stop offset="100%" stopColor="#F87171" />
-            </linearGradient>
-          </defs>
-        </svg>
-
-        {/* Centered W [Glowing Red Earth] R K — ZERO cutoff on mobile */}
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 2,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 'clamp(4px, 1.8vw, 14px)',
-            maxWidth: '100%',
-            color: '#FFFFFF',
-            fontWeight: 900,
-            fontSize: 'clamp(42px, 13vw, 94px)',
-            lineHeight: 1,
-            letterSpacing: '0.02em',
-            userSelect: 'none',
-          }}
-        >
-          <span>W</span>
-
-          {/* Hyper-realistic glowing Red Earth replacing letter O */}
-          <svg
-            viewBox="0 0 120 120"
-            style={{
-              width: 'clamp(58px, 18vw, 112px)',
-              height: 'clamp(58px, 18vw, 112px)',
-              flexShrink: 0,
-              overflow: 'visible',
-            }}
-            aria-label="Glowing Red Earth"
-          >
-            <defs>
-              <radialGradient id="redEarthSphere" cx="36%" cy="32%" r="68%">
-                <stop offset="0%" stopColor="#FCA5A5" />
-                <stop offset="28%" stopColor="#EF4444" />
-                <stop offset="66%" stopColor="#991B1B" />
-                <stop offset="100%" stopColor="#2A0505" />
-              </radialGradient>
-              <filter id="redAtmoGlow" x="-40%" y="-40%" width="180%" height="180%">
-                <feGaussianBlur stdDeviation="5" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-            {/* Outer subtle red orbital rings */}
-            <ellipse
-              cx="60"
-              cy="60"
-              rx="56"
-              ry="18"
-              transform="rotate(-18 60 60)"
-              stroke="rgba(248,113,113,0.55)"
-              strokeWidth="1.2"
-              fill="none"
-            />
-            <ellipse
-              cx="60"
-              cy="60"
-              rx="52"
-              ry="13"
-              transform="rotate(20 60 60)"
-              stroke="rgba(239,68,68,0.35)"
-              strokeWidth="1"
-              fill="none"
-            />
-            {/* Glowing crimson globe */}
-            <circle cx="60" cy="60" r="39" fill="url(#redEarthSphere)" filter="url(#redAtmoGlow)" />
-            {/* Stylized continent silhouettes */}
-            <path
-              d="M36 48 C44 42, 54 44, 58 52 C61 59, 51 67, 44 63 C38 60, 32 53, 36 48 Z M66 44 C75 40, 86 47, 83 58 C81 66, 70 69, 64 62 C60 56, 60 47, 66 44 Z M48 72 C56 69, 67 74, 65 82 C62 88, 50 89, 46 82 C44 78, 44 74, 48 72 Z"
-              fill="rgba(255,220,220,0.22)"
-            />
-            <circle cx="60" cy="60" r="39" stroke="rgba(254,202,202,0.55)" strokeWidth="1" fill="none" />
-          </svg>
-
-          <span>R</span>
-          <span>K</span>
-        </div>
       </div>
 
       {/* B) 4-Column Vertical Color-Blocked KPI Strip (NO $ — Strictly ₹!) */}
