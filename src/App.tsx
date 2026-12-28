@@ -41,6 +41,7 @@ import { DataLinksView } from './components/DataLinksView';
 import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
+import { DualEarthCollision } from './components/DualEarthCollision';
 import { MoreView } from './components/MoreView';
 import { PaymentModal } from './components/PaymentModal';
 import { StaffFormModal } from './components/StaffFormModal';
@@ -824,7 +825,7 @@ export function App() {
                 fontWeight: 900,
                 letterSpacing: '0.1em',
                 color: 'transparent',
-                WebkitTextStroke: '1px #FFFFFF',
+                WebkitTextStroke: '1px var(--wordmark-stroke)',
                 whiteSpace: 'nowrap',
                 lineHeight: 1,
                 userSelect: 'none',
@@ -834,36 +835,8 @@ export function App() {
             </span>
           </div>
 
-          {/* Dual Colliding Rotating Earths (Red Earth #FF2A2A + Green Earth #10B981) */}
-          <div className="wb-collision-stage" aria-label="Dual Rotating Colliding Earths">
-            <div className="wb-globe wb-globe-red">
-              <svg viewBox="0 0 32 32" width="24" height="24" className="wb-globe-spin">
-                <defs>
-                  <radialGradient id="hdrRed" cx="35%" cy="32%" r="70%">
-                    <stop offset="0%" stopColor="#FCA5A5" />
-                    <stop offset="40%" stopColor="#FF2A2A" />
-                    <stop offset="100%" stopColor="#450A0A" />
-                  </radialGradient>
-                </defs>
-                <circle cx="16" cy="16" r="14" fill="url(#hdrRed)" />
-                <path d="M9 12 C13 9, 18 11, 17 16 C16 20, 11 21, 9 18 Z M19 10 C23 11, 25 16, 22 20 C19 19, 19 14, 19 10 Z" fill="rgba(255,220,220,0.34)" />
-              </svg>
-            </div>
-            <div className="wb-collision-spark" />
-            <div className="wb-globe wb-globe-green">
-              <svg viewBox="0 0 32 32" width="24" height="24" className="wb-globe-spin" style={{ animationDirection: 'reverse' }}>
-                <defs>
-                  <radialGradient id="hdrGreen" cx="35%" cy="32%" r="70%">
-                    <stop offset="0%" stopColor="#A7F3D0" />
-                    <stop offset="40%" stopColor="#10B981" />
-                    <stop offset="100%" stopColor="#064E3B" />
-                  </radialGradient>
-                </defs>
-                <circle cx="16" cy="16" r="14" fill="url(#hdrGreen)" />
-                <path d="M10 11 C14 9, 19 12, 18 17 C16 21, 11 21, 9 17 Z M20 11 C24 13, 24 18, 20 21 C18 19, 19 14, 20 11 Z" fill="rgba(209,250,229,0.38)" />
-              </svg>
-            </div>
-          </div>
+          {/* Dual Colliding Earths + Fire Blast + Audio + 3D Falling Astronaut */}
+          <DualEarthCollision />
 
           <nav className="desktop-nav" aria-label="Primary navigation">
             {navItems.map((item) => (

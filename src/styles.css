@@ -1,63 +1,103 @@
 :root,
 [data-theme='cred-dark'],
-[data-theme='wb-navy'],
-[data-theme='wb-light'] {
+[data-theme='wb-navy'] {
   --wb-pink: #ff1e6e;
   --wb-teal: #10b981;
   --wb-orange: #ff5e1a;
   --wb-cream: #f5f2eb;
-  --wb-black: #0a0a0a;
+  --wb-black: #0d0d0d;
   --wb-white: #ffffff;
 
-  --nav-bg: rgba(27, 16, 53, 0.88);
-  --nav-text: #f5f3ff;
-  --nav-muted: #c4b5fd;
-  --bg: #1b1035;
-  --surface: rgba(22, 18, 45, 0.78);
-  --surface-alt: rgba(34, 26, 68, 0.72);
-  --surface-raised: rgba(40, 30, 80, 0.85);
-  --border: rgba(167, 139, 250, 0.24);
-  --border-strong: rgba(167, 139, 250, 0.42);
-  --text: #f8fafc;
-  --text-muted: #cbd5e1;
-  --text-subtle: #94a3b8;
-  --icon: #c4b5fd;
-  --accent: #7c3aed;
-  --accent-hover: #6d28d9;
-  --accent-soft: rgba(124, 58, 237, 0.22);
-  --accent-text: #c4b5fd;
+  --nav-bg: rgba(13, 13, 13, 0.94);
+  --nav-text: #f5f5f7;
+  --nav-muted: #a1a1aa;
+  --bg: #0d0d0d;
+  --surface: #18181a;
+  --surface-alt: #202024;
+  --surface-raised: #242428;
+  --border: #2c2c2e;
+  --border-strong: #3f3f46;
+  --text: #f5f5f7;
+  --text-muted: #b0b0b8;
+  --text-subtle: #82828c;
+  --icon: #a1a1aa;
+  --accent: #10b981;
+  --accent-hover: #059669;
+  --accent-soft: rgba(16, 185, 129, 0.14);
+  --accent-text: #34d399;
   --gold: #f59e0b;
-  --gold-bg: rgba(245, 158, 11, 0.14);
-  --gold-border: rgba(245, 158, 11, 0.45);
+  --gold-bg: rgba(245, 158, 11, 0.12);
+  --gold-border: rgba(245, 158, 11, 0.4);
   --danger: #ef4444;
   --danger-bg: rgba(239, 68, 68, 0.14);
-  --danger-border: rgba(239, 68, 68, 0.38);
+  --danger-border: rgba(239, 68, 68, 0.36);
   --warn: #fbbf24;
-  --warn-bg: rgba(245, 158, 11, 0.14);
+  --warn-bg: rgba(245, 158, 11, 0.12);
   --info: #22d3ee;
   --info-bg: rgba(34, 211, 238, 0.14);
-  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
-  --bottom-nav-bg: rgba(20, 12, 42, 0.94);
-  --bottom-nav-active: #c4b5fd;
-  --bottom-nav-inactive: #94a3b8;
-  --badge-it-bg: rgba(34, 211, 238, 0.16);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --bottom-nav-bg: rgba(13, 13, 13, 0.96);
+  --bottom-nav-active: #10b981;
+  --bottom-nav-inactive: #8e8e93;
+  --badge-it-bg: rgba(34, 211, 238, 0.14);
   --badge-it-text: #67e8f9;
-  --badge-nonit-bg: rgba(255, 30, 110, 0.16);
-  --badge-nonit-text: #f9a8d4;
-  --grid-line: rgba(255, 255, 255, 0.05);
+  --badge-nonit-bg: rgba(245, 158, 11, 0.14);
+  --badge-nonit-text: #fcd34d;
+  --grid-line: rgba(255, 255, 255, 0.04);
+  --wordmark-stroke: #ffffff;
 }
 
-/* Electric Violet Full-App Backdrop */
+[data-theme='wb-light'] {
+  --nav-bg: rgba(255, 255, 255, 0.94);
+  --nav-text: #0d0d0d;
+  --nav-muted: #52525b;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-alt: #f1f5f9;
+  --surface-raised: #ffffff;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0d0d0d;
+  --text-muted: #3f3f46;
+  --text-subtle: #64748b;
+  --icon: #52525b;
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --accent-text: #047857;
+  --gold: #b45309;
+  --gold-bg: rgba(245, 158, 11, 0.12);
+  --gold-border: rgba(245, 158, 11, 0.42);
+  --danger: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.08);
+  --danger-border: rgba(220, 38, 38, 0.28);
+  --warn: #b45309;
+  --warn-bg: rgba(245, 158, 11, 0.1);
+  --info: #0891b2;
+  --info-bg: rgba(34, 211, 238, 0.12);
+  --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.1);
+  --bottom-nav-bg: rgba(255, 255, 255, 0.96);
+  --bottom-nav-active: #059669;
+  --bottom-nav-inactive: #64748b;
+  --badge-it-bg: rgba(8, 145, 178, 0.1);
+  --badge-it-text: #0e7490;
+  --badge-nonit-bg: rgba(180, 83, 9, 0.1);
+  --badge-nonit-text: #92400e;
+  --grid-line: rgba(0, 0, 0, 0.045);
+  --wordmark-stroke: #0d0d0d;
+}
+
+/* Deep Matte Black Grid Backdrop (Dark Mode) & Crisp Grid (White Mode) */
 html,
 body,
 #root {
-  background-color: #1b1035;
+  background-color: var(--bg) !important;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(155deg, #3b1e8a 0%, #241454 48%, #1b1035 100%) !important;
-  background-size: 28px 28px, 28px 28px, cover !important;
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px) !important;
+  background-size: 28px 28px !important;
   background-attachment: fixed;
 }
 
@@ -67,78 +107,178 @@ body,
   line-height: 1.05;
 }
 
-/* Dual Colliding Rotating Earths (Header Right) */
-@keyframes wbGlobeSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes wbCollideLeft {
-  0%, 10% { transform: translateX(0) scale(1); }
-  42% { transform: translateX(13px) scale(1.06); }
-  48% { transform: translateX(10px) scale(0.92); }
-  66%, 100% { transform: translateX(0) scale(1); }
-}
-
-@keyframes wbCollideRight {
-  0%, 10% { transform: translateX(0) scale(1); }
-  42% { transform: translateX(-13px) scale(1.06); }
-  48% { transform: translateX(-10px) scale(0.92); }
-  66%, 100% { transform: translateX(0) scale(1); }
-}
-
-@keyframes wbCollideSpark {
-  0%, 38% { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
-  44% { opacity: 1; transform: translate(-50%, -50%) scale(1.65); }
-  56% { opacity: 0.4; transform: translate(-50%, -50%) scale(2.1); }
-  64%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
-}
-
-.wb-collision-stage {
+/* ==================== DUAL EARTH FIRE BLAST + 3D FALLING FIGURE ==================== */
+.wb-fire-stage {
   position: relative;
-  width: 68px;
-  height: 30px;
+  width: 78px;
+  height: 38px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
+  cursor: pointer;
+  perspective: 320px;
+  overflow: visible;
 }
 
-.wb-globe {
-  width: 24px;
-  height: 24px;
+.wb-f-globe {
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 2;
 }
 
-.wb-globe-red {
-  animation: wbCollideLeft 3.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
-  filter: drop-shadow(0 0 7px rgba(255, 42, 42, 0.85));
+.wb-f-red {
+  animation: wbFireCollideL 4.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.85));
 }
 
-.wb-globe-green {
-  animation: wbCollideRight 3.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
-  filter: drop-shadow(0 0 7px rgba(16, 185, 129, 0.85));
+.wb-f-green {
+  animation: wbFireCollideR 4.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.85));
 }
 
-.wb-globe-spin {
-  animation: wbGlobeSpin 5s linear infinite;
+.wb-f-spin {
+  animation: wbFireGlobeSpin 5s linear infinite;
   transform-origin: center;
 }
 
-.wb-collision-spark {
+.wb-fire-blast {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 18px;
-  height: 18px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  background: radial-gradient(circle, #ffffff 0%, #fde68a 38%, rgba(255, 42, 42, 0.5) 68%, transparent 100%);
+  background: radial-gradient(circle, #ffffff 0%, #fde047 26%, #f97316 56%, rgba(220, 38, 38, 0.72) 78%, transparent 100%);
   pointer-events: none;
   z-index: 4;
-  animation: wbCollideSpark 3.4s ease-out infinite;
+  animation: wbFireBlast 4.4s ease-out infinite;
+}
+
+.wb-fire-smoke {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(120, 120, 128, 0.45) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 3;
+  animation: wbSmokePuff 4.4s ease-out infinite;
+}
+
+.wb-ember {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fde047;
+  box-shadow: 0 0 6px #f97316;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+}
+
+.wb-ember-1 { animation: wbEmberUpLeft 4.4s ease-out infinite; }
+.wb-ember-2 { animation: wbEmberUpRight 4.4s ease-out infinite; }
+.wb-ember-3 { animation: wbEmberDownLeft 4.4s ease-out infinite; }
+.wb-ember-4 { animation: wbEmberDownRight 4.4s ease-out infinite; }
+
+.wb-falling-astronaut {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  animation: wbAstronautFall3D 4.4s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+}
+
+@keyframes wbFireGlobeSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes wbFireCollideL {
+  0%, 14% { transform: translateX(0) scale(1); }
+  32% { transform: translateX(15px) scale(1.06); }
+  36% { transform: translateX(11px) scale(0.92); }
+  56%, 100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes wbFireCollideR {
+  0%, 14% { transform: translateX(0) scale(1); }
+  32% { transform: translateX(-15px) scale(1.06); }
+  36% { transform: translateX(-11px) scale(0.92); }
+  56%, 100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes wbFireBlast {
+  0%, 30% { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
+  34% { opacity: 1; transform: translate(-50%, -50%) scale(1.85); }
+  46% { opacity: 0.55; transform: translate(-50%, -50%) scale(2.4); }
+  56%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
+}
+
+@keyframes wbSmokePuff {
+  0%, 32% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  44% { opacity: 0.7; transform: translate(-50%, -62%) scale(2.1); }
+  62%, 100% { opacity: 0; transform: translate(-50%, -84%) scale(2.7); }
+}
+
+@keyframes wbEmberUpLeft {
+  0%, 32% { opacity: 0; transform: translate(0, 0); }
+  36% { opacity: 1; }
+  55%, 100% { opacity: 0; transform: translate(-22px, -22px) scale(0.3); }
+}
+
+@keyframes wbEmberUpRight {
+  0%, 32% { opacity: 0; transform: translate(0, 0); }
+  36% { opacity: 1; }
+  55%, 100% { opacity: 0; transform: translate(24px, -18px) scale(0.3); }
+}
+
+@keyframes wbEmberDownLeft {
+  0%, 32% { opacity: 0; transform: translate(0, 0); }
+  36% { opacity: 1; }
+  58%, 100% { opacity: 0; transform: translate(-18px, 24px) scale(0.3); }
+}
+
+@keyframes wbEmberDownRight {
+  0%, 32% { opacity: 0; transform: translate(0, 0); }
+  36% { opacity: 1; }
+  58%, 100% { opacity: 0; transform: translate(22px, 26px) scale(0.3); }
+}
+
+@keyframes wbAstronautFall3D {
+  0%, 33% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateZ(0px) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(0.3);
+  }
+  37% {
+    opacity: 1;
+    transform: translate(-50%, -18%) translateZ(40px) rotateX(22deg) rotateY(40deg) rotateZ(-18deg) scale(0.95);
+  }
+  58% {
+    opacity: 1;
+    transform: translate(-60%, 170%) translateZ(65px) rotateX(115deg) rotateY(190deg) rotateZ(-55deg) scale(1.1);
+  }
+  74% {
+    opacity: 0;
+    transform: translate(-72%, 310%) translateZ(20px) rotateX(180deg) rotateY(320deg) rotateZ(-85deg) scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
 }
 
 /* ==================== KINETIC MOTION SYSTEM ==================== */
