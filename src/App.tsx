@@ -1190,6 +1190,7 @@ export function App() {
               setSelectedStaffId(id);
               setActiveTab('staff');
             }}
+            onOpenLiveGps={() => setActiveTab('gps')}
           />
         )}
       </main>

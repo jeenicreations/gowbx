@@ -25,6 +25,7 @@ import {
   HardDrive,
   HelpCircle,
   LogOut,
+  MapPin,
 } from 'lucide-react';
 import {
   AppState,
@@ -60,6 +61,7 @@ interface MoreViewProps {
   onMarkMessageRead: (id: string) => void;
   onResetPreviewData: () => void;
   onOpenStaffProfile: (staffId: string) => void;
+  onOpenLiveGps?: () => void;
 }
 
 const ToggleSwitch: React.FC<{ on: boolean; onToggle: () => void; label: string }> = ({
@@ -97,6 +99,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
   onMarkMessageRead,
   onResetPreviewData,
   onOpenStaffProfile,
+  onOpenLiveGps,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [editorInfoId, setEditorInfoId] = useState<string | null>(null);
@@ -169,6 +172,18 @@ export const MoreView: React.FC<MoreViewProps> = ({
       <div className="stack">
         <div className="section-label">OPERATIONS</div>
         <div className="list-group">
+          {onOpenLiveGps && (
+            <button type="button" className="list-row" onClick={onOpenLiveGps}>
+              <span className="list-row-left">
+                <MapPin size={20} strokeWidth={1.75} />
+                <span>Live GPS &amp; Branch Radar</span>
+              </span>
+              <span className="list-row-right">
+                <span>{state.settings.branches.length} branches</span>
+                <ChevronRight size={18} />
+              </span>
+            </button>
+          )}
           <button type="button" className="list-row" onClick={() => onChangeSection('messages')}>
             <span className="list-row-left">
               <Bell size={20} strokeWidth={1.75} />
