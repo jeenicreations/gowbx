@@ -158,6 +158,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [state.attendance, selectedDate]
   );
 
+  // Live IT / Non-IT breakdowns for Day, Month, and Year
+  const breakdown = useMemo(() => {
+    const sum = (pred: (p: PaymentEntry) => boolean) =>
+      livePayments.filter(pred).reduce((a, p) => a + p.amountPaise, 0);
+    return {
+      dayIT: sum((p) => p.date === selectedDate && p.departmentAtCollection === 'IT'),
+      dayNonIT: sum((p) => p.date === selectedDate && p.departmentAtCollection === 'Non-IT'),
+      monthIT: sum((p) => p.date.startsWith(monthPrefix) && p.departmentAtCollection === 'IT'),
+      monthNonIT: sum((p) => p.date.startsWith(monthPrefix) && p.departmentAtCollection === 'Non-IT'),
+      yearIT: sum((p) => p.date.startsWith(yearPrefix) && p.departmentAtCollection === 'IT'),
+      yearNonIT: sum((p) => p.date.startsWith(yearPrefix) && p.departmentAtCollection === 'Non-IT'),
+    };
+  }, [livePayments, selectedDate, monthPrefix, yearPrefix]);
+
   // Revenue KPIs strictly from real payments using integer paise
   const kpis = useMemo(() => {
     let dayPaise = 0;
@@ -283,31 +297,110 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="stack">
-      {/* Exact Original Hero Artwork — W [Glowing Red Earth] R K + Astronaut Hands */}
+      {/* Center Hero Card — Pixelated "COLLECTIONS." with 3 Stacked KPI Rows */}
       <div
-        aria-label="WORLD BUILDING WORK Hero"
         style={{
-          position: 'relative',
+          background: 'rgba(22, 18, 45, 0.78)',
+          border: '1px solid rgba(167, 139, 250, 0.34)',
           borderRadius: 20,
-          overflow: 'hidden',
-          background: '#050507',
-          border: '1px solid rgba(255,255,255,0.12)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          padding: '18px 16px',
+          backdropFilter: 'blur(12px)',
+          boxShadow: '0 12px 34px rgba(0,0,0,0.38)',
         }}
+        className="stack-sm"
       >
-        <img
-          src="/wb-hero-work.png"
-          alt="WORK — WORLD BUILDING"
+        <div
+          className="pixel-title"
           style={{
-            width: '100%',
-            maxWidth: 460,
-            height: 'auto',
-            display: 'block',
-            objectFit: 'contain',
+            fontSize: 'clamp(22px, 6.2vw, 34px)',
+            color: '#FFFFFF',
+            textAlign: 'center',
+            marginBottom: 4,
           }}
-        />
+        >
+          COLLECTIONS.
+        </div>
+
+        {/* 1. DAILY — Emerald Green */}
+        <div
+          style={{
+            background: 'rgba(16, 185, 129, 0.14)',
+            border: '1px solid rgba(16, 185, 129, 0.55)',
+            borderRadius: 14,
+            padding: '12px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <span className="badge" style={{ background: '#10B981', color: '#052E16', fontWeight: 800 }}>
+              DAILY
+            </span>
+            <div style={{ fontSize: 11, color: '#D1FAE5', marginTop: 5 }}>
+              IT: {formatINR(breakdown.dayIT)} | Non-IT: {formatINR(breakdown.dayNonIT)}
+            </div>
+          </div>
+          <div className="tabular" style={{ fontSize: 22, fontWeight: 900, color: '#FFFFFF' }}>
+            {formatINR(breakdown.dayIT + breakdown.dayNonIT)}
+          </div>
+        </div>
+
+        {/* 2. MONTHLY — Cyan / Blue */}
+        <div
+          style={{
+            background: 'rgba(34, 211, 238, 0.14)',
+            border: '1px solid rgba(34, 211, 238, 0.55)',
+            borderRadius: 14,
+            padding: '12px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <span className="badge" style={{ background: '#22D3EE', color: '#083344', fontWeight: 800 }}>
+              MONTHLY
+            </span>
+            <div style={{ fontSize: 11, color: '#CFFAFE', marginTop: 5 }}>
+              IT: {formatINR(breakdown.monthIT)} | Non-IT: {formatINR(breakdown.monthNonIT)}
+            </div>
+          </div>
+          <div className="tabular" style={{ fontSize: 22, fontWeight: 900, color: '#FFFFFF' }}>
+            {formatINR(breakdown.monthIT + breakdown.monthNonIT)}
+          </div>
+        </div>
+
+        {/* 3. YEARLY — Gold / Amber */}
+        <div
+          style={{
+            background: 'rgba(245, 158, 11, 0.14)',
+            border: '1px solid rgba(245, 158, 11, 0.58)',
+            borderRadius: 14,
+            padding: '12px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <span className="badge" style={{ background: '#F59E0B', color: '#451A03', fontWeight: 800 }}>
+              YEARLY
+            </span>
+            <div style={{ fontSize: 11, color: '#FEF3C7', marginTop: 5 }}>
+              IT: {formatINR(breakdown.yearIT)} | Non-IT: {formatINR(breakdown.yearNonIT)}
+            </div>
+          </div>
+          <div className="tabular" style={{ fontSize: 22, fontWeight: 900, color: '#FFFFFF' }}>
+            {formatINR(breakdown.yearIT + breakdown.yearNonIT)}
+          </div>
+        </div>
       </div>
 
       {/* B) 4-Column Vertical Color-Blocked KPI Strip (NO $ — Strictly ₹!) */}

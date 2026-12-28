@@ -9,43 +9,136 @@
   --wb-black: #0a0a0a;
   --wb-white: #ffffff;
 
-  --nav-bg: #0a0a0a;
-  --nav-text: #ffffff;
-  --nav-muted: #d4d4d8;
-  --bg: #f5f2eb;
-  --surface: #ffffff;
-  --surface-alt: #efebe1;
-  --surface-raised: #ffffff;
-  --border: #0a0a0a22;
-  --border-strong: #0a0a0a44;
-  --text: #0a0a0a;
-  --text-muted: #3f3f46;
-  --text-subtle: #52525b;
-  --icon: #0a0a0a;
-  --accent: #ff1e6e;
-  --accent-hover: #e1155e;
-  --accent-soft: rgba(255, 30, 110, 0.12);
-  --accent-text: #d41158;
-  --gold: #0a0a0a;
-  --gold-bg: #f5f2eb;
-  --gold-border: #0a0a0a33;
-  --danger: #dc2626;
-  --danger-bg: rgba(220, 38, 38, 0.1);
-  --danger-border: rgba(220, 38, 38, 0.35);
-  --warn: #c2410c;
-  --warn-bg: rgba(255, 94, 26, 0.12);
-  --info: #047857;
-  --info-bg: rgba(16, 185, 129, 0.12);
-  --shadow-sm: 0 2px 0 rgba(10, 10, 10, 0.08);
-  --shadow-md: 0 12px 30px rgba(10, 10, 10, 0.14);
-  --bottom-nav-bg: #0a0a0a;
-  --bottom-nav-active: #ff1e6e;
-  --bottom-nav-inactive: #a1a1aa;
-  --badge-it-bg: rgba(255, 94, 26, 0.15);
-  --badge-it-text: #b33800;
-  --badge-nonit-bg: rgba(255, 30, 110, 0.14);
-  --badge-nonit-text: #b80c4c;
-  --grid-line: rgba(10, 10, 10, 0.045);
+  --nav-bg: rgba(27, 16, 53, 0.88);
+  --nav-text: #f5f3ff;
+  --nav-muted: #c4b5fd;
+  --bg: #1b1035;
+  --surface: rgba(22, 18, 45, 0.78);
+  --surface-alt: rgba(34, 26, 68, 0.72);
+  --surface-raised: rgba(40, 30, 80, 0.85);
+  --border: rgba(167, 139, 250, 0.24);
+  --border-strong: rgba(167, 139, 250, 0.42);
+  --text: #f8fafc;
+  --text-muted: #cbd5e1;
+  --text-subtle: #94a3b8;
+  --icon: #c4b5fd;
+  --accent: #7c3aed;
+  --accent-hover: #6d28d9;
+  --accent-soft: rgba(124, 58, 237, 0.22);
+  --accent-text: #c4b5fd;
+  --gold: #f59e0b;
+  --gold-bg: rgba(245, 158, 11, 0.14);
+  --gold-border: rgba(245, 158, 11, 0.45);
+  --danger: #ef4444;
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(239, 68, 68, 0.38);
+  --warn: #fbbf24;
+  --warn-bg: rgba(245, 158, 11, 0.14);
+  --info: #22d3ee;
+  --info-bg: rgba(34, 211, 238, 0.14);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --bottom-nav-bg: rgba(20, 12, 42, 0.94);
+  --bottom-nav-active: #c4b5fd;
+  --bottom-nav-inactive: #94a3b8;
+  --badge-it-bg: rgba(34, 211, 238, 0.16);
+  --badge-it-text: #67e8f9;
+  --badge-nonit-bg: rgba(255, 30, 110, 0.16);
+  --badge-nonit-text: #f9a8d4;
+  --grid-line: rgba(255, 255, 255, 0.05);
+}
+
+/* Electric Violet Full-App Backdrop */
+html,
+body,
+#root {
+  background-color: #1b1035;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(155deg, #3b1e8a 0%, #241454 48%, #1b1035 100%) !important;
+  background-size: 28px 28px, 28px 28px, cover !important;
+  background-attachment: fixed;
+}
+
+.pixel-title {
+  font-family: 'Silkscreen', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+}
+
+/* Dual Colliding Rotating Earths (Header Right) */
+@keyframes wbGlobeSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes wbCollideLeft {
+  0%, 10% { transform: translateX(0) scale(1); }
+  42% { transform: translateX(13px) scale(1.06); }
+  48% { transform: translateX(10px) scale(0.92); }
+  66%, 100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes wbCollideRight {
+  0%, 10% { transform: translateX(0) scale(1); }
+  42% { transform: translateX(-13px) scale(1.06); }
+  48% { transform: translateX(-10px) scale(0.92); }
+  66%, 100% { transform: translateX(0) scale(1); }
+}
+
+@keyframes wbCollideSpark {
+  0%, 38% { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
+  44% { opacity: 1; transform: translate(-50%, -50%) scale(1.65); }
+  56% { opacity: 0.4; transform: translate(-50%, -50%) scale(2.1); }
+  64%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
+}
+
+.wb-collision-stage {
+  position: relative;
+  width: 68px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.wb-globe {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wb-globe-red {
+  animation: wbCollideLeft 3.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  filter: drop-shadow(0 0 7px rgba(255, 42, 42, 0.85));
+}
+
+.wb-globe-green {
+  animation: wbCollideRight 3.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  filter: drop-shadow(0 0 7px rgba(16, 185, 129, 0.85));
+}
+
+.wb-globe-spin {
+  animation: wbGlobeSpin 5s linear infinite;
+  transform-origin: center;
+}
+
+.wb-collision-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #fde68a 38%, rgba(255, 42, 42, 0.5) 68%, transparent 100%);
+  pointer-events: none;
+  z-index: 4;
+  animation: wbCollideSpark 3.4s ease-out infinite;
 }
 
 /* ==================== KINETIC MOTION SYSTEM ==================== */
