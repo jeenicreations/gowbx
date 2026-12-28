@@ -823,7 +823,7 @@ export function App() {
   ];
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-section={activeTab}>
       <header className="topbar">
         <div className="topbar-inner">
           {/* Clean WORLDBUILDING wordmark — no Earths, no fire */}
