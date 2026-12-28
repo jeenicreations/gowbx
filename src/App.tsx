@@ -813,13 +813,11 @@ export function App() {
   }
 
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'home', label: 'Home', icon: <Home size={16} /> },
-    { id: 'staff', label: 'Staff', icon: <Users size={16} /> },
-    { id: 'attendance', label: 'Attend', icon: <ScanFace size={16} /> },
-    { id: 'data', label: 'Data', icon: <Database size={16} /> },
-    { id: 'offers', label: 'Offers', icon: <FileText size={16} /> },
-    { id: 'gps', label: 'GPS', icon: <MapPin size={16} /> },
-    { id: 'more', label: 'More', icon: <MoreHorizontal size={16} /> },
+    { id: 'home', label: 'Home', icon: <Home size={18} /> },
+    { id: 'staff', label: 'Staff', icon: <Users size={18} /> },
+    { id: 'attendance', label: 'Attend', icon: <ScanFace size={18} /> },
+    { id: 'data', label: 'Data', icon: <Database size={18} /> },
+    { id: 'more', label: 'More', icon: <MoreHorizontal size={18} /> },
   ];
 
   return (
@@ -1198,6 +1196,7 @@ export function App() {
           <button
             key={item.id}
             type="button"
+            data-tab={item.id}
             className={activeTab === item.id ? 'active' : ''}
             onClick={() => {
               setActiveTab(item.id);
