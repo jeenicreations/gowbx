@@ -42,13 +42,13 @@ import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { isFirebaseConfigured } from './lib/firebase';
-import { COLLECTIONS, subscribeCollection } from './lib/firebaseSync';
+import { COLLECTIONS, subscribeCollection, syncStaffToCloud } from './lib/firebaseSync';
 import { MoreView } from './components/MoreView';
 import { PaymentModal } from './components/PaymentModal';
 import { StaffFormModal } from './components/StaffFormModal';
 import { PasswordModal } from './components/PasswordModal';
 
-const STORAGE_KEY = 'world-building-wb-clean-v1';
+const STORAGE_KEY = 'world-building-wb-nonit-v1';
 
 function loadInitialState(): AppState {
   try {
@@ -102,9 +102,12 @@ export function App() {
     document.documentElement.setAttribute('data-theme', state.settings.theme);
   }, [state]);
 
-  // Real-time Firebase Firestore listeners (activates automatically when .env.local keys are configured)
+  // Real-time Firebase Firestore listeners + Non-IT staff sync when configured
   useEffect(() => {
     if (!isFirebaseConfigured) return;
+    state.staff.forEach((member) => {
+      syncStaffToCloud(member).catch(() => {});
+    });
     const unsubs = [
       subscribeCollection<StaffMember>(COLLECTIONS.staff, (rows) => {
         if (rows.length > 0) setState((prev) => ({ ...prev, staff: rows }));

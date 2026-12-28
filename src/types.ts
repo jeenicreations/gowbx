@@ -1,6 +1,6 @@
 export type Department = 'IT' | 'Non-IT';
 export type ITRole = 'Telecaller' | 'Software Developer';
-export type NonITRole = 'Telecaller' | 'Video Editor';
+export type NonITRole = 'Telecaller' | 'Video Editor' | 'CEO' | 'Manager';
 export type StaffRole = ITRole | NonITRole;
 
 export type MaritalStatus = 'Married' | 'Unmarried' | 'Others';
