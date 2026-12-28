@@ -804,8 +804,21 @@ export function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand-mark">
-            <img src="/wb-logo.svg" alt="WORLD BUILDING" style={{ height: 34, display: 'block' }} />
+          <div className="brand-mark" style={{ flex: 1, justifyContent: 'center' }}>
+            <span
+              style={{
+                fontSize: 'clamp(15px, 4.4vw, 20px)',
+                fontWeight: 900,
+                letterSpacing: '0.14em',
+                color: 'transparent',
+                WebkitTextStroke: '1.2px #FFFFFF',
+                whiteSpace: 'nowrap',
+                lineHeight: 1,
+                userSelect: 'none',
+              }}
+            >
+              WORLDBUILDING
+            </span>
           </div>
 
           <nav className="desktop-nav" aria-label="Primary navigation">
