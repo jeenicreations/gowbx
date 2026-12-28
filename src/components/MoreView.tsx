@@ -8,17 +8,23 @@ import {
   Copy,
   Download,
   RotateCcw,
-  FileSpreadsheet,
   CreditCard,
   Shield,
   Crown,
   Search,
-  Moon,
-  Sun,
   X,
   Bell,
   Upload,
   Plus,
+  ChevronRight,
+  User,
+  Lock,
+  Moon,
+  Globe,
+  Ruler,
+  HardDrive,
+  HelpCircle,
+  LogOut,
 } from 'lucide-react';
 import {
   AppState,
@@ -56,6 +62,23 @@ interface MoreViewProps {
   onOpenStaffProfile: (staffId: string) => void;
 }
 
+const ToggleSwitch: React.FC<{ on: boolean; onToggle: () => void; label: string }> = ({
+  on,
+  onToggle,
+  label,
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={on}
+    aria-label={label}
+    className={`toggle-switch ${on ? 'on' : ''}`}
+    onClick={onToggle}
+  >
+    <span className="toggle-thumb" />
+  </button>
+);
+
 export const MoreView: React.FC<MoreViewProps> = ({
   state,
   section,
@@ -81,8 +104,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
   const [branchDrafts, setBranchDrafts] = useState<OfficeBranch[]>(state.settings.branches);
   const [minHoursDraft, setMinHoursDraft] = useState(String(state.settings.minFullDayHours));
   const [founderDraft, setFounderDraft] = useState(state.settings.founderName);
+  const [notificationsOn, setNotificationsOn] = useState(true);
 
-  // Leadership form state
   const [leadRole, setLeadRole] = useState<LeadershipMember['roleTitle']>('CEO (Both Branches)');
   const [leadName, setLeadName] = useState('');
   const [leadStaffId, setLeadStaffId] = useState('');
@@ -140,121 +163,102 @@ export const MoreView: React.FC<MoreViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  // Clean Grouped More Menu (5 UI Rules)
   if (section === 'menu') {
-    const menuItems: {
-      id: MoreSection;
-      title: string;
-      sub: string;
-      icon: React.ReactNode;
-      badge?: string;
-    }[] = [
-      {
-        id: 'messages',
-        title: 'Staff Messages & Alerts',
-        sub: 'Absence reasons, personal issues & confidential reports',
-        icon: <Bell size={18} color="var(--danger)" />,
-        badge: unreadMessages > 0 ? `${unreadMessages} new` : undefined,
-      },
-      {
-        id: 'editor-data',
-        title: 'Non-IT Editor Data',
-        sub: 'Google business listings, Search / Info & safe CSV export',
-        icon: <Database size={18} color="var(--accent-text)" />,
-        badge: `${liveListings.length}`,
-      },
-      {
-        id: 'salary-slips',
-        title: 'Salary Slips & UPI',
-        sub: 'Monthly payslips PDF, Advance/Loan & Day Starts cycle reset',
-        icon: <CreditCard size={18} color="var(--info)" />,
-      },
-      {
-        id: 'owner',
-        title: 'Owner Details & Leadership',
-        sub: 'Founder, CEO, Branch 1 & 2 Managers, GST & company email',
-        icon: <Crown size={18} color="var(--gold)" />,
-      },
-      {
-        id: 'resign',
-        title: 'Resign Staff',
-        sub: 'Move staff out by ID, keep revenue & allow Restore anytime',
-        icon: <UserMinus size={18} color="var(--danger)" />,
-      },
-      {
-        id: 'trash',
-        title: 'Recently Deleted (Recycle Bin)',
-        sub: 'Restore or permanently purge with owner password',
-        icon: <Trash2 size={18} color="var(--warn)" />,
-        badge: state.trash.length ? `${state.trash.length}` : undefined,
-      },
-      {
-        id: 'audit',
-        title: 'Audit Log',
-        sub: 'Important changes without private documents or secrets',
-        icon: <Shield size={18} color="var(--accent-text)" />,
-      },
-      {
-        id: 'settings',
-        title: 'Settings',
-        sub: 'Ongole Branch 1 & 2 radius, min hours & theme',
-        icon: <Settings size={18} color="var(--text-muted)" />,
-      },
-    ];
-
     return (
       <div className="stack">
-        <div className="card row-between">
-          <div>
-            <div style={{ fontSize: 15, fontWeight: 800 }}>Theme Mode</div>
-            <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
-              {state.settings.theme === 'wb-light'
-                ? 'World Building (Light Green & White)'
-                : 'CRED Dark Luxury (Matte Black & Gold)'}
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() =>
-              onUpdateTheme(state.settings.theme === 'wb-light' ? 'cred-dark' : 'wb-light')
-            }
-          >
-            {state.settings.theme === 'wb-light' ? <Moon size={14} /> : <Sun size={14} />}
-            Switch
+        <div className="section-label">OPERATIONS</div>
+        <div className="list-group">
+          <button type="button" className="list-row" onClick={() => onChangeSection('messages')}>
+            <span className="list-row-left">
+              <Bell size={20} strokeWidth={1.75} />
+              <span>Staff Messages &amp; Alerts</span>
+            </span>
+            <span className="list-row-right">
+              <span>{unreadMessages > 0 ? `${unreadMessages} unread` : `${state.messages.length}`}</span>
+              <ChevronRight size={18} />
+            </span>
+          </button>
+          <button type="button" className="list-row" onClick={() => onChangeSection('editor-data')}>
+            <span className="list-row-left">
+              <Database size={20} strokeWidth={1.75} />
+              <span>Non-IT Editor Data</span>
+            </span>
+            <span className="list-row-right">
+              <span>{liveListings.length} leads</span>
+              <ChevronRight size={18} />
+            </span>
           </button>
         </div>
 
-        <div className="stack-sm">
-          {menuItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="staff-row"
-              style={{ width: '100%', textAlign: 'left', border: '1px solid var(--border)' }}
-              onClick={() => onChangeSection(item.id)}
-            >
-              <div className="row" style={{ gap: 12 }}>
-                <div
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 10,
-                    background: 'var(--surface-alt)',
-                    display: 'grid',
-                    placeItems: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  {item.icon}
-                </div>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 800 }}>{item.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>{item.sub}</div>
-                </div>
-              </div>
-              {item.badge ? <span className="badge badge-danger">{item.badge}</span> : null}
-            </button>
-          ))}
+        <div className="section-label">PAYROLL &amp; COMPANY</div>
+        <div className="list-group">
+          <button type="button" className="list-row" onClick={() => onChangeSection('salary-slips')}>
+            <span className="list-row-left">
+              <CreditCard size={20} strokeWidth={1.75} />
+              <span>Salary Slips &amp; UPI</span>
+            </span>
+            <span className="list-row-right">
+              <span>{state.staff.filter((s) => s.active).length} staff</span>
+              <ChevronRight size={18} />
+            </span>
+          </button>
+          <button type="button" className="list-row" onClick={() => onChangeSection('owner')}>
+            <span className="list-row-left">
+              <Crown size={20} strokeWidth={1.75} />
+              <span>Owner Details &amp; Leadership</span>
+            </span>
+            <span className="list-row-right">
+              <span>{state.leadership.length} roles</span>
+              <ChevronRight size={18} />
+            </span>
+          </button>
+          <button type="button" className="list-row" onClick={() => onChangeSection('audit')}>
+            <span className="list-row-left">
+              <Shield size={20} strokeWidth={1.75} />
+              <span>Audit Log</span>
+            </span>
+            <span className="list-row-right">
+              <span>{state.auditLog.length}</span>
+              <ChevronRight size={18} />
+            </span>
+          </button>
+          <button type="button" className="list-row" onClick={() => onChangeSection('settings')}>
+            <span className="list-row-left">
+              <Settings size={20} strokeWidth={1.75} />
+              <span>Settings</span>
+            </span>
+            <span className="list-row-right">
+              <ChevronRight size={18} />
+            </span>
+          </button>
+        </div>
+
+        <div className="section-label danger" style={{ marginTop: 8 }}>DANGER ZONE</div>
+        <div className="list-group">
+          <button type="button" className="list-row list-row-danger" onClick={() => onChangeSection('resign')}>
+            <span className="list-row-left">
+              <UserMinus size={20} strokeWidth={1.75} />
+              <span>Resign Staff</span>
+            </span>
+            <span className="list-row-right">
+              <ChevronRight size={18} />
+            </span>
+          </button>
+          <button type="button" className="list-row list-row-danger" onClick={() => onChangeSection('trash')}>
+            <span className="list-row-left">
+              <Trash2 size={20} strokeWidth={1.75} />
+              <span>Recently Deleted</span>
+            </span>
+            <span className="list-row-right">
+              <span>{state.trash.length}</span>
+              <ChevronRight size={18} />
+            </span>
+          </button>
+        </div>
+
+        <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-subtle)', paddingTop: 4 }}>
+          Version 4.2.1
         </div>
       </div>
     );
@@ -269,11 +273,10 @@ export const MoreView: React.FC<MoreViewProps> = ({
     </div>
   );
 
-  // Staff Messages & Alerts
   if (section === 'messages') {
     return (
       <div className="stack">
-        <BackHeader title="Staff Messages & Alerts" />
+        <BackHeader title="Staff Messages" />
         {state.messages.length === 0 ? (
           <div className="notice">No messages from staff yet.</div>
         ) : (
@@ -288,12 +291,12 @@ export const MoreView: React.FC<MoreViewProps> = ({
                     key={m.id}
                     className="card stack-sm"
                     style={{
-                      borderColor: m.readByOwner ? 'var(--border)' : 'var(--danger)',
+                      borderColor: m.readByOwner ? 'var(--border)' : 'var(--accent)',
                     }}
                   >
                     <div className="row-between">
                       <div>
-                        <span className="badge badge-danger">{m.category}</span>{' '}
+                        <span className="badge badge-neutral">{m.category}</span>{' '}
                         <strong>
                           {sender?.fullName || m.staffId} ({m.staffId})
                         </strong>
@@ -322,7 +325,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
     );
   }
 
-  // Non-IT Editor Data with per-editor Search / Information button
   if (section === 'editor-data') {
     const batches = state.leadBatches.filter((b) => !b.deletedAt);
     const editors = state.staff.filter((s) => s.active && s.role === 'Video Editor');
@@ -332,8 +334,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
       <div className="stack">
         <BackHeader title="Non-IT Editor Data" />
 
-        {/* Editor Search / Information cards */}
-        <div className="stack-sm">
+        <div className="section-label">EDITORS</div>
+        <div className="list-group">
           {editors.map((ed) => {
             const leads = liveListings.filter((l) => l.editorStaffId === ed.id);
             const distinctPhones = new Set(
@@ -343,38 +345,31 @@ export const MoreView: React.FC<MoreViewProps> = ({
               .filter((w) => !w.deletedAt && w.staffId === ed.id)
               .reduce((a, w) => a + w.quantity, 0);
             return (
-              <div key={ed.id} className="staff-row">
-                <div className="staff-row-main">
+              <button
+                key={ed.id}
+                type="button"
+                className="list-row"
+                onClick={() => setEditorInfoId(ed.id)}
+              >
+                <span className="list-row-left">
                   <img src={ed.portraitUrl} alt={ed.fullName} className="avatar avatar-sm" />
-                  <div>
-                    <div className="staff-name">
-                      {ed.fullName} <span className="badge badge-neutral">{ed.id}</span>
-                    </div>
-                    <div className="staff-meta">
-                      <span>{leads.length} leads</span>
-                      <span>· {distinctPhones} distinct phones</span>
-                      <span>· {videos} videos</span>
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-soft btn-xs"
-                  onClick={() => setEditorInfoId(ed.id)}
-                >
-                  <Search size={12} /> Search / Information
-                </button>
-              </div>
+                  <span>{ed.fullName} ({ed.id})</span>
+                </span>
+                <span className="list-row-right">
+                  <span>{leads.length} leads · {distinctPhones} phones · {videos} videos</span>
+                  <ChevronRight size={18} />
+                </span>
+              </button>
             );
           })}
         </div>
 
-        <div className="card row-wrap" style={{ gap: 6 }}>
+        <div className="card row-wrap" style={{ gap: 8 }}>
           <div style={{ position: 'relative', flex: 1, minWidth: 190 }}>
-            <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-subtle)' }} />
+            <Search size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--icon)' }} />
             <input
               className="input telugu"
-              style={{ paddingLeft: 32 }}
+              style={{ paddingLeft: 34 }}
               placeholder="Search city (e.g. Vijayawada), phone, category, business…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -382,7 +377,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
           </div>
           <button
             type="button"
-            className="btn btn-soft btn-sm"
+            className="btn btn-secondary btn-sm"
             onClick={() =>
               onCopyText(filteredListings.map(formatListingRowText).join('\n'), 'Filtered listings')
             }
@@ -402,10 +397,10 @@ export const MoreView: React.FC<MoreViewProps> = ({
               <div className="row-between">
                 <div>
                   <strong>
-                    {formatDateDisplay(b.date)} · {editor?.fullName || b.editorStaffId} ({b.editorStaffId})
+                    {formatDateDisplay(b.date)} · {editor?.fullName || b.editorStaffId}
                   </strong>
                   <div style={{ fontSize: 11, color: 'var(--text-subtle)' }}>
-                    {rows.length} businesses shown
+                    {rows.length} businesses
                   </div>
                 </div>
                 <button
@@ -466,7 +461,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
               <div className="modal-sheet stack-sm">
                 <div className="row-between">
                   <h3 style={{ margin: 0, fontSize: 16 }}>
-                    {infoEditor.fullName} ({infoEditor.id}) — Editor Summary
+                    {infoEditor.fullName} ({infoEditor.id}) — Summary
                   </h3>
                   <button className="btn btn-secondary btn-xs" onClick={() => setEditorInfoId(null)}>
                     <X size={14} />
@@ -482,7 +477,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
                     <div className="kpi-value tabular">{distinctPhones}</div>
                   </div>
                   <div className="kpi-card">
-                    <div className="kpi-label">Video Count</div>
+                    <div className="kpi-label">Videos</div>
                     <div className="kpi-value tabular">{videos}</div>
                   </div>
                 </div>
@@ -494,52 +489,35 @@ export const MoreView: React.FC<MoreViewProps> = ({
     );
   }
 
-  // Salary Slips & UPI
   if (section === 'salary-slips') {
     const active = state.staff.filter((s) => s.active);
     return (
       <div className="stack">
         <BackHeader title="Salary Slips & UPI" />
-        <div className="notice">
-          Open any staff member and click <strong>Salary Slip</strong> to enter salary, incentives,
-          and Advance/Loan manually before downloading the official PDF.
-        </div>
-        <div className="stack-sm">
+        <div className="section-label">EMPLOYEES</div>
+        <div className="list-group">
           {active.map((s) => (
-            <div
+            <button
               key={s.id}
-              className="staff-row"
-              style={{ cursor: 'pointer' }}
+              type="button"
+              className="list-row"
               onClick={() => onOpenStaffProfile(s.id)}
             >
-              <div className="staff-row-main">
+              <span className="list-row-left">
                 <img src={s.portraitUrl} alt={s.fullName} className="avatar avatar-sm" />
-                <div>
-                  <div className="staff-name">
-                    {s.fullName} <span className="badge badge-neutral">{s.id}</span>
-                  </div>
-                  <div className="staff-meta">
-                    <span>UPI: {s.upiId || 'Not set'}</span>
-                    <span>· {s.bankName || 'No bank'}</span>
-                    {s.salaryCycleStartDate && (
-                      <span className="badge badge-warn">
-                        Day Starts {formatDateDisplay(s.salaryCycleStartDate)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <span className="badge badge-green">
-                <FileSpreadsheet size={11} /> Slip
+                <span>{s.fullName} ({s.id})</span>
               </span>
-            </div>
+              <span className="list-row-right">
+                <span>{s.upiId || s.bankName || 'Open slip'}</span>
+                <ChevronRight size={18} />
+              </span>
+            </button>
           ))}
         </div>
       </div>
     );
   }
 
-  // Owner Details & Leadership Team
   if (section === 'owner') {
     const handleAddLead = () => {
       const linked = leadStaffId.trim()
@@ -563,19 +541,19 @@ export const MoreView: React.FC<MoreViewProps> = ({
 
     return (
       <div className="stack">
-        <BackHeader title="Owner Details & Leadership" />
+        <BackHeader title="Owner Details" />
 
-        <div className="card stack-sm" style={{ background: '#1E1038', color: '#FFFFFF' }}>
-          <img src="/wb-logo.svg" alt="WORLD BUILDING" style={{ height: 44, alignSelf: 'flex-start' }} />
-          <div style={{ fontSize: 12, opacity: 0.9 }}>
+        <div className="card stack-sm">
+          <img src="/wb-logo.svg" alt="WORLD BUILDING" style={{ height: 40, alignSelf: 'flex-start' }} />
+          <div style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>
             <div><strong>GST Number:</strong> {state.settings.gstNumber}</div>
-            <div><strong>Official Email:</strong> {state.settings.companyEmail}</div>
+            <div><strong>Email:</strong> {state.settings.companyEmail}</div>
             <div><strong>Address:</strong> {state.settings.registeredAddress}</div>
           </div>
           <div className="row" style={{ gap: 8 }}>
             <input
               className="input"
-              style={{ background: '#FFFFFF', color: '#111827', maxWidth: 260 }}
+              style={{ maxWidth: 260 }}
               value={founderDraft}
               onChange={(e) => setFounderDraft(e.target.value)}
               placeholder="Founder Name"
@@ -585,35 +563,29 @@ export const MoreView: React.FC<MoreViewProps> = ({
               className="btn btn-primary btn-sm"
               onClick={() => onUpdateFounderName(founderDraft.trim() || state.settings.founderName)}
             >
-              Save Founder Name
+              Save
             </button>
           </div>
         </div>
 
-        <div className="stack-sm">
-          <strong style={{ fontSize: 14 }}>Official Leadership Team (Visible on all staff links)</strong>
+        <div className="section-label">LEADERSHIP TEAM</div>
+        <div className="list-group">
           {state.leadership.map((ld) => (
-            <div key={ld.id} className="staff-row">
-              <div className="staff-row-main">
-                <img src={ld.photoUrl} alt={ld.name} className="avatar" />
-                <div>
-                  <div className="staff-name">
-                    {ld.name}{' '}
-                    {ld.linkedStaffId && <span className="badge badge-neutral">{ld.linkedStaffId}</span>}
-                  </div>
-                  <div className="staff-meta">
-                    <span className="badge badge-gold">{ld.roleTitle}</span>
-                    {ld.phone && <span>{ld.phone}</span>}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-danger-soft btn-xs"
-                onClick={() => onRemoveLeadership(ld.id)}
-              >
-                <Trash2 size={12} />
-              </button>
+            <div key={ld.id} className="list-row">
+              <span className="list-row-left">
+                <img src={ld.photoUrl} alt={ld.name} className="avatar avatar-sm" />
+                <span>{ld.name}</span>
+              </span>
+              <span className="list-row-right">
+                <span>{ld.roleTitle}</span>
+                <button
+                  type="button"
+                  className="btn btn-danger-soft btn-xs"
+                  onClick={() => onRemoveLeadership(ld.id)}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </span>
             </div>
           ))}
         </div>
@@ -634,30 +606,15 @@ export const MoreView: React.FC<MoreViewProps> = ({
             </select>
             <input
               className="input"
-              placeholder="Optional Staff ID (e.g. WB001 auto-loads photo)"
+              placeholder="Optional Staff ID (e.g. WB001)"
               value={leadStaffId}
               onChange={(e) => setLeadStaffId(e.target.value.toUpperCase())}
             />
-            <input
-              className="input"
-              placeholder="Name"
-              value={leadName}
-              onChange={(e) => setLeadName(e.target.value)}
-            />
-            <input
-              className="input"
-              placeholder="Phone"
-              value={leadPhone}
-              onChange={(e) => setLeadPhone(e.target.value)}
-            />
-            <input
-              className="input"
-              placeholder="Email"
-              value={leadEmail}
-              onChange={(e) => setLeadEmail(e.target.value)}
-            />
+            <input className="input" placeholder="Name" value={leadName} onChange={(e) => setLeadName(e.target.value)} />
+            <input className="input" placeholder="Phone" value={leadPhone} onChange={(e) => setLeadPhone(e.target.value)} />
+            <input className="input" placeholder="Email" value={leadEmail} onChange={(e) => setLeadEmail(e.target.value)} />
             <label className="btn btn-secondary btn-sm">
-              <Upload size={14} /> {leadPhoto ? 'Photo Ready' : 'Upload / Camera Photo'}
+              <Upload size={14} /> {leadPhoto ? 'Photo Ready' : 'Upload Photo'}
               <input
                 type="file"
                 accept="image/*"
@@ -675,12 +632,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
               />
             </label>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ width: 'fit-content' }}
-            onClick={handleAddLead}
-          >
+          <button type="button" className="btn btn-primary btn-sm" style={{ width: 'fit-content' }} onClick={handleAddLead}>
             <Plus size={14} /> Add Leader
           </button>
         </div>
@@ -688,7 +640,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
     );
   }
 
-  // Resign staff
   if (section === 'resign') {
     const matched = state.staff.find(
       (s) => s.active && s.id.toUpperCase() === resignIdInput.trim().toUpperCase()
@@ -698,8 +649,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
         <BackHeader title="Resign Staff" />
         <div className="card stack-sm">
           <div className="notice notice-danger">
-            Enter exact <strong>WBxxx</strong> staff ID. Resigned staff are removed from active lists
-            and moved to Recently Deleted where you can <strong>Restore</strong> them anytime.
+            Enter exact <strong>WBxxx</strong> staff ID. Resigned staff are moved to Recently Deleted
+            and can be restored anytime.
           </div>
           <div className="field">
             <label>Exact Staff ID</label>
@@ -738,39 +689,28 @@ export const MoreView: React.FC<MoreViewProps> = ({
     );
   }
 
-  // Recycle Bin
   if (section === 'trash') {
     return (
       <div className="stack">
-        <BackHeader title="Recently Deleted (Recycle Bin)" />
+        <BackHeader title="Recently Deleted" />
         {state.trash.length === 0 ? (
           <div className="notice">Recycle Bin is empty.</div>
         ) : (
-          <div className="stack-sm">
+          <div className="list-group">
             {state.trash.map((tr) => (
-              <div key={tr.id} className="card row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <div key={tr.id} className="list-row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <div>
-                  <strong>
-                    <span className="badge badge-neutral">{tr.entityType}</span> {tr.label}
-                  </strong>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    Deleted {formatDateTimeIST(tr.deletedAt)}
-                    {tr.impactPaise ? ` · Impact: ${formatINR(tr.impactPaise)}` : ''}
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{tr.label}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    {tr.entityType} · {formatDateTimeIST(tr.deletedAt)}
+                    {tr.impactPaise ? ` · ${formatINR(tr.impactPaise)}` : ''}
                   </div>
                 </div>
                 <div className="row" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn-soft btn-xs"
-                    onClick={() => onRestoreTrash(tr.id)}
-                  >
+                  <button type="button" className="btn btn-soft btn-xs" onClick={() => onRestoreTrash(tr.id)}>
                     <RotateCcw size={12} /> Restore
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger-soft btn-xs"
-                    onClick={() => onRequestPurgeTrash(tr.id)}
-                  >
+                  <button type="button" className="btn btn-danger-soft btn-xs" onClick={() => onRequestPurgeTrash(tr.id)}>
                     Purge
                   </button>
                 </div>
@@ -782,24 +722,23 @@ export const MoreView: React.FC<MoreViewProps> = ({
     );
   }
 
-  // Audit Log
   if (section === 'audit') {
     return (
       <div className="stack">
         <BackHeader title="Audit Log" />
-        <div className="stack-sm">
+        <div className="list-group">
           {state.auditLog
             .slice()
             .reverse()
             .map((a) => (
-              <div key={a.id} className="card card-tight">
-                <div className="row-between">
-                  <span className="badge badge-neutral">{a.action}</span>
-                  <span style={{ fontSize: 11, color: 'var(--text-subtle)' }}>
-                    {formatDateTimeIST(a.timestampUtc)}
-                  </span>
+              <div key={a.id} className="list-row" style={{ alignItems: 'flex-start' }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{a.summary}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{a.action}</div>
                 </div>
-                <div style={{ fontSize: 13, marginTop: 4 }}>{a.summary}</div>
+                <span className="list-row-right" style={{ fontSize: 11 }}>
+                  {formatDateTimeIST(a.timestampUtc)}
+                </span>
               </div>
             ))}
         </div>
@@ -807,34 +746,100 @@ export const MoreView: React.FC<MoreViewProps> = ({
     );
   }
 
-  // Settings
+  // Settings Screen (Clean & Calm System exact example structure!)
+  const isDark = state.settings.theme !== 'wb-light';
+
   return (
     <div className="stack">
       <BackHeader title="Settings" />
-      <div className="card stack-sm">
-        <strong>Theme</strong>
-        <div className="seg-group">
-          <button
-            type="button"
-            className={`seg-btn ${state.settings.theme === 'wb-light' ? 'active' : ''}`}
-            onClick={() => onUpdateTheme('wb-light')}
-          >
-            World Building (Light Green)
-          </button>
-          <button
-            type="button"
-            className={`seg-btn ${state.settings.theme === 'cred-dark' ? 'active' : ''}`}
-            onClick={() => onUpdateTheme('cred-dark')}
-          >
-            CRED Dark Luxury
-          </button>
+
+      <div className="section-label">ACCOUNT</div>
+      <div className="list-group">
+        <button type="button" className="list-row" onClick={() => onChangeSection('owner')}>
+          <span className="list-row-left">
+            <User size={20} strokeWidth={1.75} />
+            <span>Profile</span>
+          </span>
+          <span className="list-row-right">
+            <span>{state.settings.founderName}</span>
+            <ChevronRight size={18} />
+          </span>
+        </button>
+        <button type="button" className="list-row" onClick={() => onChangeSection('audit')}>
+          <span className="list-row-left">
+            <Lock size={20} strokeWidth={1.75} />
+            <span>Password &amp; Security</span>
+          </span>
+          <span className="list-row-right">
+            <ChevronRight size={18} />
+          </span>
+        </button>
+        <div className="list-row">
+          <span className="list-row-left">
+            <Bell size={20} strokeWidth={1.75} />
+            <span>Notifications</span>
+          </span>
+          <span className="list-row-right">
+            <ToggleSwitch
+              on={notificationsOn}
+              onToggle={() => setNotificationsOn((v) => !v)}
+              label="Toggle notifications"
+            />
+          </span>
         </div>
       </div>
 
+      <div className="section-label">PREFERENCES</div>
+      <div className="list-group">
+        <div className="list-row">
+          <span className="list-row-left">
+            <Moon size={20} strokeWidth={1.75} />
+            <span>Dark mode</span>
+          </span>
+          <span className="list-row-right">
+            <ToggleSwitch
+              on={isDark}
+              onToggle={() => onUpdateTheme(isDark ? 'wb-light' : 'cred-dark')}
+              label="Toggle dark mode"
+            />
+          </span>
+        </div>
+        <div className="list-row">
+          <span className="list-row-left">
+            <Globe size={20} strokeWidth={1.75} />
+            <span>Language</span>
+          </span>
+          <span className="list-row-right">
+            <span>English</span>
+            <ChevronRight size={18} />
+          </span>
+        </div>
+        <div className="list-row">
+          <span className="list-row-left">
+            <Ruler size={20} strokeWidth={1.75} />
+            <span>Units</span>
+          </span>
+          <span className="list-row-right">
+            <span>Metric</span>
+            <ChevronRight size={18} />
+          </span>
+        </div>
+        <div className="list-row">
+          <span className="list-row-left">
+            <HardDrive size={20} strokeWidth={1.75} />
+            <span>Storage</span>
+          </span>
+          <span className="list-row-right">
+            <span>2.4 GB</span>
+            <ChevronRight size={18} />
+          </span>
+        </div>
+      </div>
+
+      <div className="section-label">BRANCHES</div>
       <div className="card stack-sm">
-        <strong>Office Branches &amp; Geofence Radius (metres)</strong>
         {branchDrafts.map((b, idx) => (
-          <div key={b.id} className="surface-alt form-grid form-grid-3">
+          <div key={b.id} className="form-grid form-grid-3">
             <div className="field">
               <label>Branch Name</label>
               <input
@@ -878,48 +883,69 @@ export const MoreView: React.FC<MoreViewProps> = ({
             </div>
           </div>
         ))}
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          style={{ width: 'fit-content' }}
-          onClick={() => onUpdateBranches(branchDrafts)}
-        >
-          Save Branch Settings
-        </button>
-      </div>
-
-      <div className="card stack-sm">
-        <strong>Minimum Hours for Full Day</strong>
-        <div className="row">
-          <input
-            type="number"
-            min={0}
-            max={16}
-            className="input tabular"
-            style={{ maxWidth: 120 }}
-            value={minHoursDraft}
-            onChange={(e) => setMinHoursDraft(e.target.value)}
-          />
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <div className="row">
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Min full-day hours</span>
+            <input
+              type="number"
+              min={0}
+              max={16}
+              className="input tabular"
+              style={{ width: 72, padding: '5px 8px', fontSize: 12 }}
+              value={minHoursDraft}
+              onChange={(e) => setMinHoursDraft(e.target.value)}
+            />
+          </div>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onUpdateMinHours(Math.max(0, Number(minHoursDraft) || 0))}
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              onUpdateBranches(branchDrafts);
+              onUpdateMinHours(Math.max(0, Number(minHoursDraft) || 0));
+            }}
           >
-            Update
+            Save
           </button>
         </div>
       </div>
 
-      <div className="card row-between">
-        <div>
-          <strong>Reset Preview Dataset</strong>
-          <div style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
-            Reload fictional WB001–WB006 preview state.
-          </div>
-        </div>
-        <button type="button" className="btn btn-danger-soft btn-sm" onClick={onResetPreviewData}>
-          Reset Data
+      <div className="section-label">SUPPORT</div>
+      <div className="list-group">
+        <button type="button" className="list-row" onClick={() => onChangeSection('messages')}>
+          <span className="list-row-left">
+            <HelpCircle size={20} strokeWidth={1.75} />
+            <span>Help center</span>
+          </span>
+          <span className="list-row-right">
+            <ChevronRight size={18} />
+          </span>
         </button>
+        <button type="button" className="list-row" onClick={onResetPreviewData}>
+          <span className="list-row-left">
+            <LogOut size={20} strokeWidth={1.75} />
+            <span>Reset preview data</span>
+          </span>
+          <span className="list-row-right">
+            <ChevronRight size={18} />
+          </span>
+        </button>
+      </div>
+
+      <div className="section-label danger" style={{ marginTop: 10 }}>DANGER ZONE</div>
+      <div className="list-group">
+        <button type="button" className="list-row list-row-danger" onClick={() => onChangeSection('resign')}>
+          <span className="list-row-left">
+            <Trash2 size={20} strokeWidth={1.75} />
+            <span>Delete account / Resign staff</span>
+          </span>
+          <span className="list-row-right">
+            <ChevronRight size={18} />
+          </span>
+        </button>
+      </div>
+
+      <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-subtle)', paddingTop: 6 }}>
+        Version 4.2.1
       </div>
     </div>
   );
