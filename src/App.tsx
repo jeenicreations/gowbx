@@ -42,6 +42,8 @@ import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { DualEarthCollision } from './components/DualEarthCollision';
+import { isFirebaseConfigured } from './lib/firebase';
+import { COLLECTIONS, subscribeCollection } from './lib/firebaseSync';
 import { MoreView } from './components/MoreView';
 import { PaymentModal } from './components/PaymentModal';
 import { StaffFormModal } from './components/StaffFormModal';
@@ -100,6 +102,26 @@ export function App() {
     }
     document.documentElement.setAttribute('data-theme', state.settings.theme);
   }, [state]);
+
+  // Real-time Firebase Firestore listeners (activates automatically when .env.local keys are configured)
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    const unsubs = [
+      subscribeCollection<StaffMember>(COLLECTIONS.staff, (rows) => {
+        if (rows.length > 0) setState((prev) => ({ ...prev, staff: rows }));
+      }),
+      subscribeCollection<PaymentEntry>(COLLECTIONS.payments, (rows) => {
+        if (rows.length > 0) setState((prev) => ({ ...prev, payments: rows }));
+      }),
+      subscribeCollection<SalarySlipRecord>(COLLECTIONS.salarySlips, (rows) => {
+        if (rows.length > 0) setState((prev) => ({ ...prev, salarySlips: rows }));
+      }),
+      subscribeCollection<StaffMessage>(COLLECTIONS.messages, (rows) => {
+        if (rows.length > 0) setState((prev) => ({ ...prev, messages: rows }));
+      }),
+    ];
+    return () => unsubs.forEach((fn) => fn());
+  }, []);
 
   const showToast = (msg: string) => {
     setToast(msg);

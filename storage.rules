@@ -1,0 +1,42 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn() && request.auth.token.role == 'owner';
+    }
+
+    // Employee profile portraits
+    match /staff/{staffId}/portrait/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isOwner();
+    }
+
+    // Sensitive Front/Back Aadhaar ID documents — strictly Owner-only
+    match /staff/{staffId}/aadhaar/{fileName} {
+      allow read, write: if isOwner();
+    }
+
+    // Payment proof screenshots (Gallery / Camera) — strictly Owner-only write, owner or employee read
+    match /salarySlips/{staffId}/{fileName} {
+      allow read: if isOwner() || (isSignedIn() && request.auth.token.staffId == staffId);
+      allow write: if isOwner();
+    }
+
+    // Attendance captured snapshots
+    match /attendance/{staffId}/{fileName} {
+      allow read: if isOwner();
+      allow create: if isOwner() || (isSignedIn() && request.auth.token.staffId == staffId);
+      allow update, delete: if isOwner();
+    }
+
+    // Offer letters & generated PDFs
+    match /offerLetters/{staffId}/{fileName} {
+      allow read: if isOwner() || (isSignedIn() && request.auth.token.staffId == staffId);
+      allow write: if isOwner();
+    }
+  }
+}
