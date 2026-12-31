@@ -7,7 +7,6 @@ import {
 import { collection, getDocs } from 'firebase/firestore';
 import { ArrowRight, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
-import { ApkDownloadBanner } from './ApkDownloadBanner';
 
 export const ALLOWED_AUTH_PHONES: ReadonlySet<string> = new Set([
   '+917893906411',
@@ -285,19 +284,6 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
           animation: wb-spin 0.8s linear infinite;
         }
       `}</style>
-
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 372,
-          marginBottom: 14,
-          borderRadius: 18,
-          overflow: 'hidden',
-          border: '1px solid rgba(255,255,255,0.08)',
-        }}
-      >
-        <ApkDownloadBanner dark />
-      </div>
 
       <div
         style={{

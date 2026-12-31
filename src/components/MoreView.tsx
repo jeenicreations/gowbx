@@ -343,6 +343,20 @@ export const MoreView: React.FC<MoreViewProps> = ({
               <ChevronRight size={18} />
             </span>
           </button>
+          <a
+            href="/worldbuilding-latest.apk?v=latest"
+            download="WorldBuilding-Latest.apk"
+            className="list-row"
+            style={{ textDecoration: 'none', color: 'inherit' }}
+          >
+            <span className="list-row-left">
+              <Download size={20} strokeWidth={1.75} />
+              <span>Mod APK App System</span>
+            </span>
+            <span className="list-row-right">
+              <ChevronRight size={18} />
+            </span>
+          </a>
         </div>
 
         <div className="section-label danger" style={{ marginTop: 8 }}>DANGER ZONE</div>
@@ -941,25 +955,11 @@ export const MoreView: React.FC<MoreViewProps> = ({
         )}
       </div>
 
-      {/* Prominent Download Mod APK & Sign Out Actions */}
-      {(onInstallApp || onSignOut) && (
-        <div className="section-label">APP &amp; ACCOUNT</div>
-      )}
-      {(onInstallApp || onSignOut) && (
-        <div className="list-group">
-          {onInstallApp && (
-            <button type="button" className="list-row" onClick={onInstallApp}>
-              <span className="list-row-left">
-                <Download size={20} strokeWidth={1.75} />
-                <span style={{ fontWeight: 700 }}>Download Mod APK / Download App</span>
-              </span>
-              <span className="list-row-right">
-                <span>Install</span>
-                <ChevronRight size={18} />
-              </span>
-            </button>
-          )}
-          {onSignOut && (
+      {/* Sign Out Action */}
+      {onSignOut && (
+        <>
+          <div className="section-label">ACCOUNT</div>
+          <div className="list-group">
             <button
               type="button"
               className="list-row list-row-danger"
@@ -977,8 +977,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
                 {!signingOut && <ChevronRight size={18} />}
               </span>
             </button>
-          )}
-        </div>
+          </div>
+        </>
       )}
 
       <div className="section-label">ACCOUNT</div>
@@ -1198,6 +1198,23 @@ export const MoreView: React.FC<MoreViewProps> = ({
             <ChevronRight size={18} />
           </span>
         </button>
+      </div>
+
+      <div className="list-group" style={{ marginTop: 10 }}>
+        <a
+          href="/worldbuilding-latest.apk?v=latest"
+          download="WorldBuilding-Latest.apk"
+          className="list-row"
+          style={{ textDecoration: 'none', color: 'inherit' }}
+        >
+          <span className="list-row-left">
+            <Download size={20} strokeWidth={1.75} />
+            <span>Mod APK App System</span>
+          </span>
+          <span className="list-row-right">
+            <ChevronRight size={18} />
+          </span>
+        </a>
       </div>
 
       <div className="section-label danger" style={{ marginTop: 10 }}>DANGER ZONE</div>

@@ -65,7 +65,6 @@ import {
   normalizeToIndianE164,
 } from './components/OtpLoginScreen';
 import { StaffSelfPortal } from './components/StaffSelfPortal';
-import { ApkDownloadBanner } from './components/ApkDownloadBanner';
 import { playAttendanceSuccessChime } from './lib/sound';
 import { BiometricUnlockScreen } from './components/BiometricUnlockScreen';
 import { fetchCloudBiometricPref, getLocalBiometricPref } from './lib/biometric';
@@ -1694,7 +1693,6 @@ export function App() {
 
   return (
     <div className="app-shell" data-section={activeTab}>
-      <ApkDownloadBanner />
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand-mark" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

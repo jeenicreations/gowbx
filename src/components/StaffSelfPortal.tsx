@@ -37,7 +37,6 @@ import { syncAttendanceToCloud, syncWorkLogToCloud } from '../lib/firebaseSync';
 import { playAttendanceSuccessChime } from '../lib/sound';
 import { verifyBiometric } from '../lib/biometric';
 import { FullScreenFaceScanner } from './FullScreenFaceScanner';
-import { ApkDownloadBanner } from './ApkDownloadBanner';
 
 interface YesterdayLeaderboard {
   date?: string;
@@ -462,7 +461,6 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
 
   return (
     <div className="app-shell">
-      <ApkDownloadBanner />
       <header className="topbar">
         <div className="topbar-inner">
           <div className="row" style={{ gap: 8 }}>
