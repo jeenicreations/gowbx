@@ -13,6 +13,7 @@ import {
   Fingerprint,
 } from 'lucide-react';
 import { verifyBiometric } from '../lib/biometric';
+import { auth } from '../lib/firebase';
 import { AppState, Department, StaffMember, StaffMessage } from '../types';
 import {
   checkGeofence,
@@ -72,6 +73,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
 
   const handleBiometricCheckIn = async (targetStaff: StaffMember) => {
     if (bioChecking) return;
+    if (!auth?.currentUser?.phoneNumber) {
+      setScanDone(false);
+      setScanStatusMsg(
+        'Please log in with your authorized Mobile Number + OTP first before using Biometric Check-In.'
+      );
+      return;
+    }
     setBioChecking(true);
     setScanDone(false);
     setScanStatusMsg('Checking Ongole Branch GPS radius…');

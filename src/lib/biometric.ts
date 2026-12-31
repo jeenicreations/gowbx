@@ -63,23 +63,30 @@ export function getLocalBiometricPref(phone?: string | null): BiometricPref {
   return { biometricEnabled: false, credentialId: null };
 }
 
-/** Save biometric preference in BOTH localStorage and Firestore (`settings/biometric_{phone}`). */
+/** Save biometric preference in BOTH localStorage and Firestore (`users/{phoneNumber}`). */
 export async function saveBiometricPref(
   phone: string | null | undefined,
   pref: BiometricPref
 ): Promise<void> {
+  if (!phone) {
+    throw new Error('Please log in with your authorized Mobile Number + OTP first.');
+  }
   try {
     localStorage.setItem(`${BIO_STORAGE_PREFIX}${phoneKey(phone)}`, JSON.stringify(pref));
   } catch {
     // ignore storage errors
   }
-  if (isFirebaseConfigured && db && phone) {
+  if (isFirebaseConfigured && db) {
     await setDoc(
-      doc(db, 'settings', `biometric_${phoneKey(phone)}`),
+      doc(db, 'users', phone),
       {
-        phone,
+        phoneNumber: phone,
         biometricEnabled: pref.biometricEnabled,
         credentialId: pref.credentialId,
+        biometric: {
+          enabled: pref.biometricEnabled,
+          credentialId: pref.credentialId,
+        },
         updatedAtServer: serverTimestamp(),
       },
       { merge: true }
@@ -87,17 +94,21 @@ export async function saveBiometricPref(
   }
 }
 
-/** Load biometric preference from Firestore and mirror to localStorage. */
+/** Load biometric preference from Firestore (`users/{phoneNumber}`) and mirror to localStorage. */
 export async function fetchCloudBiometricPref(phone: string): Promise<BiometricPref> {
   const local = getLocalBiometricPref(phone);
   if (!isFirebaseConfigured || !db) return local;
   try {
-    const snap = await getDoc(doc(db, 'settings', `biometric_${phoneKey(phone)}`));
+    const snap = await getDoc(doc(db, 'users', phone));
     if (snap.exists()) {
-      const d = snap.data() as Partial<BiometricPref>;
+      const d = snap.data() as {
+        biometricEnabled?: boolean;
+        credentialId?: string | null;
+        biometric?: { enabled?: boolean; credentialId?: string | null };
+      };
       const merged: BiometricPref = {
-        biometricEnabled: Boolean(d.biometricEnabled),
-        credentialId: d.credentialId || null,
+        biometricEnabled: Boolean(d.biometric?.enabled ?? d.biometricEnabled),
+        credentialId: d.biometric?.credentialId ?? d.credentialId ?? null,
       };
       try {
         localStorage.setItem(`${BIO_STORAGE_PREFIX}${phoneKey(phone)}`, JSON.stringify(merged));

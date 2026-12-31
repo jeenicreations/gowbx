@@ -192,7 +192,7 @@ export const BiometricUnlockScreen: React.FC<BiometricUnlockScreenProps> = ({
             cursor: 'pointer',
           }}
         >
-          Use Mobile OTP
+          Use Mobile OTP Instead
         </button>
       </div>
     </div>
