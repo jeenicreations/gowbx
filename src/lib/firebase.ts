@@ -4,16 +4,17 @@ import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { getAnalytics, Analytics } from 'firebase/analytics';
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyCrMI0COhUom9A_MaJqy4AxeD_du24SXm8',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'gowbx-8705b.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'gowbx-8705b',
+  storageBucket:
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'gowbx-8705b.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '1044377823730',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:1044377823730:web:de8573975c865e317ce36b',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-XKK6VEV2KD',
 };
 
-/** True only when all core Firebase environment variables are provided via .env.local or Vercel. */
+/** True when all core Firebase config fields are present (from env vars or default web config). */
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&
     firebaseConfig.projectId &&
@@ -37,10 +38,6 @@ if (isFirebaseConfigured) {
       // Analytics optional (may be blocked by adblockers/localhost)
     }
   }
-} else if (typeof window !== 'undefined') {
-  console.warn(
-    '[Firebase] Missing VITE_FIREBASE_* environment variables. Real-time Firestore syncing is disabled until configured in .env.local or Vercel Environment Variables.'
-  );
 }
 
 export { app, db, storage, analytics, firebaseConfig };
