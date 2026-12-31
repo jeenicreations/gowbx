@@ -52,8 +52,9 @@ export function staffDocMatchesPhone(data: Record<string, unknown>, target10: st
     data.phoneNumber,
     data.mobile,
     data.contactNumber,
+    data.altPhone,
   ];
-  return fields.some((v) => typeof v === 'string' && normalizePhone10(v) === target10);
+  return fields.some((v) => String(v || '').replace(/\D/g, '').slice(-10) === target10);
 }
 
 /**

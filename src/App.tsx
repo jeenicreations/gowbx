@@ -242,24 +242,31 @@ export function App() {
             }
           }
         } else if (db && userE164) {
-          // Check ONLY official `personalPhone` or `phone` field in Firestore `staff`
+          // Post-OTP staff profile lookup matching last 10 digits across ALL 7 phone fields
           try {
-            await user.getIdToken();
+            await user.getIdToken(true);
+            const loginDigits = (user.phoneNumber || '').replace(/\D/g, '').slice(-10);
             const snap = await getDocs(collection(db, 'staff'));
-            const userPhone10 = normalizePhone10(userE164);
             const match = snap.docs
               .map((d) => ({ id: d.id, ...(d.data() as object) }) as StaffMember)
               .find((s) => {
                 if (s.active === false) return false;
                 if (requestedStaffId && s.id.toUpperCase() !== requestedStaffId) return false;
-                return staffDocMatchesPhone(s as unknown as Record<string, unknown>, userPhone10);
+                return staffDocMatchesPhone(s as unknown as Record<string, unknown>, loginDigits);
               });
             if (match && !cancelled) {
               setStaffSession(match);
               setAuthUser(user);
               setAuthError(null);
             } else {
-              console.warn('[Auth] Unregistered/mismatched staff phone blocked:', user.phoneNumber, requestedStaffId);
+              console.warn(
+                '[Auth] Unregistered/mismatched staff phone blocked:',
+                user.phoneNumber,
+                'digits:',
+                loginDigits,
+                'requestedStaffId:',
+                requestedStaffId
+              );
               signOut(auth!).catch(() => {});
               if (!cancelled) {
                 setStaffSession(null);
@@ -272,12 +279,14 @@ export function App() {
               }
             }
           } catch (err) {
-            console.warn('[Auth] Staff lookup failed:', err);
+            const code = (err as { code?: string })?.code || 'firestore/error';
+            const message = err instanceof Error ? err.message : String(err);
+            console.error('[Auth] Staff lookup failed:', code, message, err);
             signOut(auth!).catch(() => {});
             if (!cancelled) {
               setStaffSession(null);
               setAuthUser(null);
-              setAuthError(STAFF_NOT_FOUND_MESSAGE);
+              setAuthError(`${code}: ${message}`);
             }
           }
         } else {
