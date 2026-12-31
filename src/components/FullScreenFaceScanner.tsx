@@ -47,7 +47,7 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
     const start = async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } },
+          video: { facingMode: 'user', aspectRatio: { ideal: 9 / 16 } },
           audio: false,
         });
         if (cancelled) {
@@ -190,8 +190,9 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
           inset: 0,
           width: '100%',
           height: '100%',
-          objectFit: 'cover',
+          objectFit: 'contain',
           transform: 'scaleX(-1)',
+          background: '#000000',
         }}
       />
 
@@ -267,11 +268,11 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
       >
         <div
           style={{
-            width: 'min(74vw, 290px)',
-            height: 'min(92vw, 355px)',
+            width: 'min(82vw, 320px)',
+            aspectRatio: '1 / 1',
             borderRadius: 28,
             border: `4px solid ${frameColor}`,
-            boxShadow: `${frameGlow}, 0 0 0 9999px rgba(0, 0, 0, 0.5)`,
+            boxShadow: `${frameGlow}, 0 0 0 9999px rgba(0, 0, 0, 0.46)`,
             transition: 'border-color 220ms ease, box-shadow 220ms ease',
           }}
         />

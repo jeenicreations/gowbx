@@ -382,8 +382,8 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           <div className="row" style={{ gap: 8 }}>
             <img
               src="/wb-logo.png?v=2"
-              alt="WB"
-              style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }}
+              alt="WB Logo"
+              style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
             />
             <div>
               <div style={{ fontSize: 13, fontWeight: 900, letterSpacing: '0.1em' }}>
@@ -392,7 +392,20 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
               <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{staff.fullName}</div>
             </div>
           </div>
-          <div className="row" style={{ gap: 6 }}>
+          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+            <img
+              src={registeredFaceUrl}
+              alt={`${staff.fullName} face photo`}
+              title={staff.fullName}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                border: '2px solid rgba(15, 23, 42, 0.2)',
+                flexShrink: 0,
+              }}
+            />
             <button
               type="button"
               className="btn-topbar"
