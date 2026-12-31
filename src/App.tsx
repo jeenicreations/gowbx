@@ -1632,6 +1632,7 @@ export function App() {
             onOpenLiveGps={() => setActiveTab('gps')}
             onInstallApp={handleInstallApp}
             onSignOut={handleLogout}
+            loggedInPhone={authUser.phoneNumber}
           />
         )}
       </main>

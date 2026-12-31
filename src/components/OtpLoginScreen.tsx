@@ -47,6 +47,9 @@ function formatExactFirebaseError(err: unknown): string {
       ? String((err as { message: unknown }).message)
       : String(err);
 
+  if (code === 'auth/billing-not-enabled') {
+    return 'Notice: Firebase requires billing or test number setup. If using a test number, enter verification code.';
+  }
   if (code) {
     return `${code}: ${message}`;
   }

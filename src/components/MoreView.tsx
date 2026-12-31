@@ -66,6 +66,7 @@ interface MoreViewProps {
   onOpenLiveGps?: () => void;
   onInstallApp?: () => void;
   onSignOut?: () => void;
+  loggedInPhone?: string | null;
 }
 
 const ToggleSwitch: React.FC<{ on: boolean; onToggle: () => void; label: string }> = ({
@@ -106,6 +107,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
   onOpenLiveGps,
   onInstallApp,
   onSignOut,
+  loggedInPhone,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [editorInfoId, setEditorInfoId] = useState<string | null>(null);
@@ -790,9 +792,93 @@ export const MoreView: React.FC<MoreViewProps> = ({
   // Settings Screen (Clean & Calm System exact example structure!)
   const isDark = state.settings.theme !== 'wb-light';
 
+  // Format +91XXXXXXXXXX as "+91 XXXXX XXXXX"
+  const formattedPhone = (() => {
+    if (!loggedInPhone) return '';
+    const d = loggedInPhone.replace(/\D/g, '');
+    if (d.length === 12 && d.startsWith('91')) {
+      return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;
+    }
+    return loggedInPhone;
+  })();
+
   return (
     <div className="stack">
-      <BackHeader title="Settings" />
+      <BackHeader title="App Settings & Mod APK" />
+
+      {/* App Settings & Mod APK Header Card with WB Logo & Logged-In User Info */}
+      <div
+        className="card row-between"
+        style={{ flexWrap: 'wrap', gap: 12, alignItems: 'center' }}
+      >
+        <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+          <img
+            src="/wb-logo.png?v=2"
+            alt="WORLD BUILDING"
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              objectFit: 'cover',
+              border: '1px solid rgba(15, 23, 42, 0.14)',
+              background: '#1C1C1C',
+              flexShrink: 0,
+            }}
+          />
+          <div>
+            <div style={{ fontSize: 15, fontWeight: 800 }}>App Settings &amp; Mod APK</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {formattedPhone ? `Logged in as: ${formattedPhone}` : 'WORLD BUILDING · v4.2.1'}
+            </div>
+          </div>
+        </div>
+        {formattedPhone && (
+          <span
+            className="badge"
+            style={{
+              background: 'rgba(16, 185, 129, 0.14)',
+              color: '#047857',
+              border: '1px solid rgba(16, 185, 129, 0.35)',
+              fontWeight: 700,
+              fontSize: 11,
+            }}
+          >
+            Authorized
+          </span>
+        )}
+      </div>
+
+      {/* Prominent Download Mod APK & Sign Out Actions */}
+      {(onInstallApp || onSignOut) && (
+        <div className="section-label">APP &amp; ACCOUNT</div>
+      )}
+      {(onInstallApp || onSignOut) && (
+        <div className="list-group">
+          {onInstallApp && (
+            <button type="button" className="list-row" onClick={onInstallApp}>
+              <span className="list-row-left">
+                <Download size={20} strokeWidth={1.75} />
+                <span style={{ fontWeight: 700 }}>Download Mod APK / Download App</span>
+              </span>
+              <span className="list-row-right">
+                <span>Install</span>
+                <ChevronRight size={18} />
+              </span>
+            </button>
+          )}
+          {onSignOut && (
+            <button type="button" className="list-row list-row-danger" onClick={onSignOut}>
+              <span className="list-row-left">
+                <LogOut size={20} strokeWidth={1.75} />
+                <span style={{ fontWeight: 700 }}>Sign Out / Logout</span>
+              </span>
+              <span className="list-row-right">
+                <ChevronRight size={18} />
+              </span>
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="section-label">ACCOUNT</div>
       <div className="list-group">
@@ -970,33 +1056,6 @@ export const MoreView: React.FC<MoreViewProps> = ({
             <ChevronRight size={18} />
           </span>
         </button>
-      </div>
-
-      <div className="section-label">APP &amp; ACCOUNT</div>
-      <div className="list-group">
-        {onInstallApp && (
-          <button type="button" className="list-row" onClick={onInstallApp}>
-            <span className="list-row-left">
-              <Download size={20} strokeWidth={1.75} />
-              <span style={{ fontWeight: 700 }}>Download Mod APK / Install App</span>
-            </span>
-            <span className="list-row-right">
-              <span>Install</span>
-              <ChevronRight size={18} />
-            </span>
-          </button>
-        )}
-        {onSignOut && (
-          <button type="button" className="list-row list-row-danger" onClick={onSignOut}>
-            <span className="list-row-left">
-              <LogOut size={20} strokeWidth={1.75} />
-              <span style={{ fontWeight: 700 }}>Sign Out</span>
-            </span>
-            <span className="list-row-right">
-              <ChevronRight size={18} />
-            </span>
-          </button>
-        )}
       </div>
 
       <div className="section-label danger" style={{ marginTop: 10 }}>DANGER ZONE</div>
