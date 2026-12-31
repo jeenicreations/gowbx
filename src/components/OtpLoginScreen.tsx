@@ -4,7 +4,7 @@ import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
 } from 'firebase/auth';
-import { ArrowRight, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
+import { ArrowRight, Loader2, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
 import { auth } from '../lib/firebase';
 
 export const ALLOWED_AUTH_PHONES: ReadonlySet<string> = new Set([
@@ -20,12 +20,16 @@ export const ALLOWED_AUTH_PHONES: ReadonlySet<string> = new Set([
 export const ACCESS_DENIED_MESSAGE =
   'Access Denied: This number is not authorized to log in.';
 
-/** Normalize any Indian phone input into strict E.164 format: +91XXXXXXXXXX */
+/** Strictly normalize any Indian phone input to +91XXXXXXXXXX (no spaces, dashes, or duplicate +91). */
 export function normalizeToIndianE164(raw: string): string {
-  const digits = raw.replace(/\D/g, '');
+  const cleaned = raw.trim().replace(/[\s\-()]/g, '');
+  const digits = cleaned.replace(/\D/g, '');
   if (digits.length === 10) return `+91${digits}`;
   if (digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
   if (digits.length === 11 && digits.startsWith('0')) return `+91${digits.slice(1)}`;
+  if (digits.length > 12 && digits.startsWith('9191')) {
+    return `+91${digits.slice(digits.length - 10)}`;
+  }
   return digits ? `+${digits}` : '';
 }
 
@@ -34,31 +38,19 @@ export function isAuthorizedPhone(phone?: string | null): boolean {
   return ALLOWED_AUTH_PHONES.has(normalizeToIndianE164(phone));
 }
 
-function friendlyAuthError(err: unknown): string {
-  const code = (err as { code?: string })?.code || '';
-  const msg = err instanceof Error ? err.message : 'Authentication failed.';
-  if (code === 'auth/invalid-verification-code') {
-    return 'Invalid 6-digit OTP code. Please check and try again.';
+function formatExactFirebaseError(err: unknown): string {
+  const code = (err as { code?: string })?.code;
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+      ? String((err as { message: unknown }).message)
+      : String(err);
+
+  if (code) {
+    return `${code}: ${message}`;
   }
-  if (code === 'auth/code-expired') {
-    return 'OTP has expired. Please request a new code.';
-  }
-  if (code === 'auth/too-many-requests') {
-    return 'Too many attempts. Please wait a few minutes and try again.';
-  }
-  if (code === 'auth/invalid-phone-number') {
-    return 'Please enter a valid 10-digit Indian mobile number.';
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return 'Phone Authentication is not enabled in Firebase Console (Authentication → Sign-in method → Phone).';
-  }
-  if (code === 'auth/captcha-check-failed') {
-    return 'reCAPTCHA verification failed. Please ensure your domain is listed in Firebase Authorized Domains.';
-  }
-  if (code === 'auth/billing-not-enabled') {
-    return 'SMS OTP requires Blaze billing or configured Firebase test phone numbers in Firebase Console.';
-  }
-  return msg;
+  return message || 'Unknown Firebase Phone Auth error.';
 }
 
 interface OtpLoginScreenProps {
@@ -81,6 +73,7 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
 
   const confirmationRef = useRef<ConfirmationResult | null>(null);
   const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
+  const recaptchaHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -88,53 +81,71 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
     return () => window.clearTimeout(t);
   }, [resendTimer]);
 
-  useEffect(() => {
-    return () => {
-      if (recaptchaRef.current) {
-        try {
-          recaptchaRef.current.clear();
-        } catch {
-          // ignore
-        }
-        recaptchaRef.current = null;
-      }
-    };
-  }, []);
-
-  const resetRecaptcha = () => {
+  const clearRecaptcha = () => {
     if (recaptchaRef.current) {
       try {
         recaptchaRef.current.clear();
       } catch {
-        // ignore
+        // ignore clear errors on unmounted nodes
       }
       recaptchaRef.current = null;
     }
-    const container = document.getElementById('wb-recaptcha-container');
-    if (container) container.innerHTML = '';
+    const container = document.getElementById('recaptcha-container');
+    if (container) {
+      container.innerHTML = '';
+    }
   };
 
-  const getRecaptchaVerifier = () => {
+  useEffect(() => {
+    return () => clearRecaptcha();
+  }, []);
+
+  /**
+   * Always create a fresh child mount node inside #recaptcha-container so retries never hit
+   * "reCAPTCHA has already been rendered in this element".
+   */
+  const createRecaptchaVerifier = async (): Promise<RecaptchaVerifier> => {
     if (!auth) {
-      throw new Error('Firebase Auth is not initialized.');
+      throw new Error('auth/not-initialized: Firebase Auth is not initialized.');
     }
-    if (!recaptchaRef.current) {
-      recaptchaRef.current = new RecaptchaVerifier(auth, 'wb-recaptcha-container', {
-        size: 'invisible',
-      });
+    clearRecaptcha();
+
+    const outer = recaptchaHostRef.current || document.getElementById('recaptcha-container');
+    if (!outer) {
+      throw new Error('recaptcha/missing-container: Could not find #recaptcha-container element.');
     }
-    return recaptchaRef.current;
+
+    const mount = document.createElement('div');
+    mount.id = `recaptcha-mount-${Date.now()}`;
+    outer.appendChild(mount);
+
+    const verifier = new RecaptchaVerifier(auth, mount, {
+      size: 'invisible',
+      callback: () => {
+        // reCAPTCHA solved automatically
+      },
+      'expired-callback': () => {
+        setError('reCAPTCHA expired. Please click Send OTP again.');
+        clearRecaptcha();
+      },
+    });
+
+    await verifier.render();
+    recaptchaRef.current = verifier;
+    return verifier;
   };
 
   const handleSendOtp = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (sending) return;
+
     setError(null);
     setStatusMsg(null);
     onClearExternalError?.();
 
     const normalized = normalizeToIndianE164(phoneInput);
     if (!/^\+91\d{10}$/.test(normalized)) {
-      setError('Enter a valid 10-digit Indian mobile number.');
+      setError('Invalid number: Please enter a valid 10-digit Indian mobile number.');
       return;
     }
 
@@ -145,14 +156,13 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
     }
 
     if (!auth) {
-      setError('Firebase Auth is not configured.');
+      setError('auth/not-initialized: Firebase Auth is not configured.');
       return;
     }
 
     setSending(true);
     try {
-      resetRecaptcha();
-      const verifier = getRecaptchaVerifier();
+      const verifier = await createRecaptchaVerifier();
       const confirmation = await signInWithPhoneNumber(auth, normalized, verifier);
       confirmationRef.current = confirmation;
       setStep('otp');
@@ -160,8 +170,9 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
       setResendTimer(30);
       setStatusMsg(`6-digit OTP sent to ${normalized}`);
     } catch (err) {
-      resetRecaptcha();
-      setError(friendlyAuthError(err));
+      console.error('[Firebase Phone Auth] Send OTP failed:', err);
+      clearRecaptcha();
+      setError(formatExactFirebaseError(err));
     } finally {
       setSending(false);
     }
@@ -169,6 +180,8 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (verifying) return;
+
     setError(null);
     setStatusMsg(null);
     onClearExternalError?.();
@@ -187,9 +200,10 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
     setVerifying(true);
     try {
       await confirmationRef.current.confirm(code);
-      // onAuthStateChanged in App.tsx validates allowlist & unlocks dashboard
+      // onAuthStateChanged in App.tsx validates the 7-number allowlist & unlocks dashboard
     } catch (err) {
-      setError(friendlyAuthError(err));
+      console.error('[Firebase Phone Auth] Verify OTP failed:', err);
+      setError(formatExactFirebaseError(err));
     } finally {
       setVerifying(false);
     }
@@ -214,6 +228,16 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
         fontFamily: 'Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif',
       }}
     >
+      <style>{`
+        @keyframes wb-spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        .wb-otp-spinner {
+          animation: wb-spin 0.8s linear infinite;
+        }
+      `}</style>
+
       <div
         style={{
           width: '100%',
@@ -258,7 +282,7 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
           </div>
         </div>
 
-        {/* Error Alert */}
+        {/* Exact Error Display (Red Text) */}
         {activeError && (
           <div
             role="alert"
@@ -269,11 +293,13 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
               padding: '10px 12px',
               marginBottom: 16,
               borderRadius: 12,
-              background: 'rgba(239, 68, 68, 0.12)',
-              border: '1px solid rgba(239, 68, 68, 0.35)',
-              color: '#FCA5A5',
+              background: 'rgba(239, 68, 68, 0.14)',
+              border: '1px solid rgba(239, 68, 68, 0.45)',
+              color: '#F87171',
               fontSize: 12,
+              fontWeight: 600,
               lineHeight: 1.45,
+              wordBreak: 'break-word',
             }}
           >
             <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 1 }} />
@@ -301,7 +327,15 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
 
         {step === 'phone' ? (
           <form onSubmit={handleSendOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#9CA3AF', textTransform: 'uppercase' }}>
+            <label
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                letterSpacing: '0.1em',
+                color: '#9CA3AF',
+                textTransform: 'uppercase',
+              }}
+            >
               Mobile Number
             </label>
             <div
@@ -350,9 +384,15 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                   padding: '12px 2px',
                   width: '100%',
                 }}
-                maxLength={14}
+                maxLength={16}
               />
             </div>
+
+            {phoneInput.trim().length > 0 && (
+              <div style={{ fontSize: 11, color: '#6B7280', marginTop: -8 }}>
+                Formatted: <span style={{ color: '#D1D5DB' }}>{displayNormalized}</span>
+              </div>
+            )}
 
             <button
               type="submit"
@@ -374,17 +414,34 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                 justifyContent: 'center',
                 gap: 8,
                 cursor: sending ? 'wait' : 'pointer',
-                opacity: sending ? 0.7 : 1,
+                opacity: sending ? 0.8 : 1,
               }}
             >
-              {sending ? 'Sending OTP…' : 'Send OTP'}
-              {!sending && <ArrowRight size={16} />}
+              {sending ? (
+                <>
+                  <Loader2 size={16} className="wb-otp-spinner" />
+                  Sending OTP...
+                </>
+              ) : (
+                <>
+                  Send OTP
+                  <ArrowRight size={16} />
+                </>
+              )}
             </button>
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#9CA3AF', textTransform: 'uppercase' }}>
+              <label
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.1em',
+                  color: '#9CA3AF',
+                  textTransform: 'uppercase',
+                }}
+              >
                 Enter 6-Digit OTP
               </label>
               <button
@@ -395,6 +452,7 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                   setError(null);
                   setStatusMsg(null);
                   confirmationRef.current = null;
+                  clearRecaptcha();
                 }}
                 style={{
                   background: 'none',
@@ -456,11 +514,22 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                 fontWeight: 800,
                 letterSpacing: '0.06em',
                 textTransform: 'uppercase',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
                 cursor: verifying ? 'wait' : 'pointer',
                 opacity: verifying || otpInput.length !== 6 ? 0.55 : 1,
               }}
             >
-              {verifying ? 'Verifying…' : 'Verify & Login'}
+              {verifying ? (
+                <>
+                  <Loader2 size={16} className="wb-otp-spinner" />
+                  Verifying...
+                </>
+              ) : (
+                'Verify & Login'
+              )}
             </button>
 
             <button
@@ -483,18 +552,27 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                 cursor: resendTimer > 0 || sending ? 'not-allowed' : 'pointer',
               }}
             >
-              <RefreshCw size={13} />
-              {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP'}
+              {sending ? (
+                <>
+                  <Loader2 size={13} className="wb-otp-spinner" />
+                  Sending OTP...
+                </>
+              ) : (
+                <>
+                  <RefreshCw size={13} />
+                  {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP'}
+                </>
+              )}
             </button>
           </form>
         )}
 
-        {/* Invisible reCAPTCHA mount node */}
-        <div id="wb-recaptcha-container" />
+        {/* Dedicated reCAPTCHA mount container */}
+        <div id="recaptcha-container" ref={recaptchaHostRef} style={{ marginTop: 10 }} />
 
         <div
           style={{
-            marginTop: 22,
+            marginTop: 18,
             textAlign: 'center',
             fontSize: 10,
             color: '#6B7280',
