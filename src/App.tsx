@@ -1230,7 +1230,20 @@ export function App() {
     <div className="app-shell" data-section={activeTab}>
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand-mark">
+          <div className="brand-mark" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <img
+              src="/wb-logo.png?v=2"
+              alt="WB Logo"
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                border: '1px solid rgba(15, 23, 42, 0.14)',
+                background: '#1C1C1C',
+                flexShrink: 0,
+              }}
+            />
             <span
               style={{
                 fontSize: 'clamp(14px, 3.8vw, 18px)',

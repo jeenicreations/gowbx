@@ -4,7 +4,7 @@ import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
 } from 'firebase/auth';
-import { ArrowRight, Loader2, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
+import { ArrowRight, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 import { auth } from '../lib/firebase';
 
 export const ALLOWED_AUTH_PHONES: ReadonlySet<string> = new Set([
@@ -251,21 +251,20 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
       >
         {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <div
+          <img
+            src="/wb-logo.png?v=2"
+            alt="WORLD BUILDING"
             style={{
-              width: 48,
-              height: 48,
+              width: 68,
+              height: 68,
               margin: '0 auto 14px',
-              borderRadius: 14,
+              borderRadius: '50%',
+              objectFit: 'cover',
+              display: 'block',
               border: '1px solid #2E2E32',
-              background: '#141416',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              background: '#1C1C1C',
             }}
-          >
-            <Lock size={20} color="#FFFFFF" />
-          </div>
+          />
           <div
             style={{
               fontSize: 18,
