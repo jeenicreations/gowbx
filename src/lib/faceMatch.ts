@@ -47,7 +47,7 @@ export interface FaceMatchResult {
 }
 
 export const FACE_MISMATCH_MESSAGE =
-  'Face does not match registered staff photo. Attendance denied.';
+  'Error: Attendance Not Done! Face does not match registered staff photo.';
 
 /**
  * Strictly verify that a live camera selfie matches the employee's registered Staff Face Photo
