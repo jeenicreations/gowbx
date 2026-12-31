@@ -3,7 +3,6 @@ import {
   Home,
   Users,
   ScanFace,
-  Database,
   MoreHorizontal,
   Bell,
   Settings,
@@ -133,6 +132,17 @@ export function App() {
   const [staffSession, setStaffSession] = useState<StaffMember | null>(null);
   const [isTestSession, setIsTestSession] = useState<boolean>(false);
   const [testRoleChoice, setTestRoleChoice] = useState<'Telecaller' | 'Video Editor' | null>('Telecaller');
+  const requestedStaffId = (() => {
+    try {
+      const qs = new URLSearchParams(window.location.search).get('staffId');
+      if (qs) return qs.trim().toUpperCase();
+      const m = window.location.pathname.match(/^\/staff\/([^/]+)\/?$/i);
+      if (m) return decodeURIComponent(m[1]).trim().toUpperCase();
+    } catch {
+      // ignore
+    }
+    return null;
+  })();
 
   const [state, setState] = useState<AppState>(() => createEmptyState());
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'synced' | 'error'>(
@@ -251,6 +261,7 @@ export function App() {
               .map((d) => ({ id: d.id, ...(d.data() as object) }) as StaffMember & { personalPhone?: string })
               .find((s) => {
                 if (s.active === false) return false;
+                if (requestedStaffId && s.id.toUpperCase() !== requestedStaffId) return false;
                 const p1 = s.personalPhone ? normalizeToIndianE164(s.personalPhone) : '';
                 const p2 = s.phone ? normalizeToIndianE164(s.phone) : '';
                 return p1 === userE164 || p2 === userE164;
@@ -260,12 +271,16 @@ export function App() {
               setAuthUser(user);
               setAuthError(null);
             } else {
-              console.warn('[Auth] Unregistered staff phone blocked:', user.phoneNumber);
+              console.warn('[Auth] Unregistered/mismatched staff phone blocked:', user.phoneNumber, requestedStaffId);
               signOut(auth!).catch(() => {});
               if (!cancelled) {
                 setStaffSession(null);
                 setAuthUser(null);
-                setAuthError(STAFF_NOT_FOUND_MESSAGE);
+                setAuthError(
+                  requestedStaffId
+                    ? 'Unauthorized phone number for this staff link.'
+                    : STAFF_NOT_FOUND_MESSAGE
+                );
               }
             }
           } catch (err) {
@@ -1687,7 +1702,6 @@ export function App() {
     { id: 'home', label: 'Home', icon: <Home size={18} /> },
     { id: 'staff', label: 'Staff', icon: <Users size={18} /> },
     { id: 'attendance', label: 'Attend', icon: <ScanFace size={18} /> },
-    { id: 'data', label: 'Data', icon: <Database size={18} /> },
     { id: 'more', label: 'More', icon: <MoreHorizontal size={18} /> },
   ];
 

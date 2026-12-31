@@ -70,12 +70,19 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
   const currentYear = getYearPrefix(today);
 
   const isEditor = staff.role === 'Video Editor';
+  const isDeveloper = staff.role === 'Software Developer';
   const registeredFaceUrl =
     (staff as StaffMember & { facePhotoUrl?: string }).facePhotoUrl || staff.portraitUrl;
 
   const [tab, setTab] = useState<'stats' | 'attendance'>('stats');
   const [payments, setPayments] = useState<PaymentEntry[]>([]);
   const [editorWork, setEditorWork] = useState<EditorWorkEntry[]>([]);
+  const [devProjects, setDevProjects] = useState<
+    Array<{ id: string; date: string; projectName: string; deploymentUrl: string }>
+  >([]);
+  const [pendingAddresses, setPendingAddresses] = useState<
+    Array<{ id: string; address: string; note?: string; date?: string }>
+  >([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [leaderboard, setLeaderboard] = useState<YesterdayLeaderboard | null>(null);
 
@@ -183,10 +190,40 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
       onSnapshot(
         query(collection(db, 'workLogs'), where('staffId', '==', staff.id)),
         (snap) => {
-          const rows = snap.docs
-            .map((d) => ({ id: d.id, ...(d.data() as object) }) as EditorWorkEntry & { kind?: string })
-            .filter((w) => !w.deletedAt && w.kind !== 'developer');
-          setEditorWork(rows);
+          const allDocs = snap.docs.map(
+            (d) =>
+              ({ id: d.id, ...(d.data() as object) }) as EditorWorkEntry & {
+                kind?: string;
+                projectName?: string;
+                deploymentUrl?: string;
+              }
+          );
+          setEditorWork(allDocs.filter((w) => !w.deletedAt && w.kind !== 'developer'));
+          setDevProjects(
+            allDocs
+              .filter((w) => !w.deletedAt && w.kind === 'developer')
+              .map((w) => ({
+                id: w.id,
+                date: w.date || '',
+                projectName: w.projectName || w.note || 'Website Project',
+                deploymentUrl: w.deploymentUrl || '',
+              }))
+          );
+        },
+        () => {}
+      ),
+      onSnapshot(
+        query(collection(db, 'pendingAddresses'), where('staffId', '==', staff.id)),
+        (snap) => {
+          setPendingAddresses(
+            snap.docs.map(
+              (d) =>
+                ({
+                  id: d.id,
+                  ...(d.data() as object),
+                }) as { id: string; address: string; note?: string; date?: string }
+            )
+          );
         },
         () => {}
       ),
@@ -556,7 +593,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
             onClick={() => setTab('stats')}
           >
             {isEditor ? <Video size={13} /> : <Wallet size={13} />}{' '}
-            {isEditor ? 'My Videos' : 'My Payments'}
+            {isEditor ? 'My Videos' : isDeveloper ? 'My Projects' : 'My Payments'}
           </button>
           <button
             type="button"
@@ -567,8 +604,43 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           </button>
         </div>
 
-        {/* CLEAN TELECALLER DASHBOARD (PAYMENTS ONLY) */}
-        {tab === 'stats' && !isEditor && (
+        {/* CLEAN SOFTWARE DEVELOPER DASHBOARD (ASSIGNED WEBSITES / PROJECTS ONLY) */}
+        {tab === 'stats' && isDeveloper && (
+          <div className="stack">
+            <div className="kpi-card">
+              <div className="kpi-label">Assigned Websites / Software Projects</div>
+              <div className="kpi-value tabular">{devProjects.length}</div>
+            </div>
+            <div className="card stack-sm">
+              <strong style={{ fontSize: 14 }}>My Projects</strong>
+              {devProjects.length === 0 ? (
+                <div className="notice">No projects assigned yet.</div>
+              ) : (
+                devProjects.map((dp) => (
+                  <div key={dp.id} className="row-between surface-alt" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    <div>
+                      <strong>{dp.projectName}</strong>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{dp.date}</div>
+                    </div>
+                    {dp.deploymentUrl && (
+                      <a
+                        href={dp.deploymentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-secondary btn-xs"
+                      >
+                        Open Live
+                      </a>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* CLEAN TELECALLER DASHBOARD (PAYMENTS + PENDING ADDRESSES ONLY) */}
+        {tab === 'stats' && !isEditor && !isDeveloper && (
           <div className="stack">
             <div className="form-grid form-grid-2">
               <div className="kpi-card">
@@ -606,6 +678,22 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
                   <div key={mk} className="row-between surface-alt">
                     <strong>{mk}</strong>
                     <span className="tabular" style={{ fontWeight: 700 }}>{formatINR(amt)}</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="card stack-sm">
+              <strong style={{ fontSize: 14 }}>Payment Pending Addresses</strong>
+              {pendingAddresses.length === 0 ? (
+                <div className="notice">No pending payment follow-ups recorded.</div>
+              ) : (
+                pendingAddresses.map((pa) => (
+                  <div key={pa.id} className="surface-alt">
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>{pa.address}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                      {pa.date || ''} {pa.note ? `· ${pa.note}` : ''}
+                    </div>
                   </div>
                 ))
               )}

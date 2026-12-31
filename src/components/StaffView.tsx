@@ -421,6 +421,27 @@ export const StaffView: React.FC<StaffViewProps> = ({
                   <div style={{ color: 'var(--text-muted)' }}>Tap photo to zoom &amp; download original</div>
                 </div>
               </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={() => {
+                  const link = `${window.location.origin}/?staffId=${selectedStaff.id}`;
+                  if (navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(link).catch(() => {});
+                  }
+                  if (navigator.share) {
+                    navigator
+                      .share({
+                        title: `World Building Login — ${selectedStaff.id}`,
+                        text: `Login with your registered phone number to access your dashboard & attendance (${selectedStaff.id}):`,
+                        url: link,
+                      })
+                      .catch(() => {});
+                  }
+                }}
+              >
+                Copy / Share Link
+              </button>
             </div>
             <ImageViewerModal
               open={Boolean(viewer)}
