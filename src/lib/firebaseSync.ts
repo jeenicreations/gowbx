@@ -124,6 +124,7 @@ export async function syncStaffToCloud(member: StaffMember): Promise<void> {
     doc(firestore, COLLECTIONS.staff, member.id),
     stripUndefined({
       ...member,
+      facePhotoUrl: member.portraitUrl || null,
       status: member.active ? 'Active' : 'Resigned',
       currentCycleStartDate: member.salaryCycleStartDate ?? null,
       attendanceToken: member.personalLinkToken ?? null,

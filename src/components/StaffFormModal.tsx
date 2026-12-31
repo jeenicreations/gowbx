@@ -11,7 +11,7 @@ import {
 } from '../types';
 import { formatStaffId, getTodayIST } from '../utils/format';
 import { isFirebaseConfigured } from '../lib/firebase';
-import { uploadPrivateDataUrl } from '../lib/firebaseSync';
+import { uploadPrivateFile } from '../lib/firebaseSync';
 
 const PHONE_BRANDS: PhoneBrand[] = [
   'Samsung', 'Apple', 'Vivo', 'OPPO', 'Xiaomi / Redmi', 'realme',
@@ -101,7 +101,9 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   const [aadhaarBackName, setAadhaarBackName] = useState('');
   const [aadhaarFrontUrl, setAadhaarFrontUrl] = useState('');
   const [aadhaarBackUrl, setAadhaarBackUrl] = useState('');
+  const [aadhaarUploading, setAadhaarUploading] = useState<'front' | 'back' | null>(null);
   const [aadhaarError, setAadhaarError] = useState('');
+  const [aadhaarSuccess, setAadhaarSuccess] = useState('');
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const [photoSuccess, setPhotoSuccess] = useState('');
@@ -234,6 +236,8 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setTrainingPaid(true);
     }
     setAadhaarError('');
+    setAadhaarSuccess('');
+    setAadhaarUploading(null);
     setPhotoError('');
     setPhotoSuccess('');
     setPhotoUploading(false);
@@ -281,134 +285,113 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
     }
   };
 
-  /**
-   * Compress & resize any image (JPG, JPEG, PNG, WEBP, HEIC) on client-side HTML5 Canvas
-   * to max 800px width/height at JPEG quality 0.7 before saving as Base64 or uploading to Firebase Storage.
-   */
-  const compressImageToJpeg = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Could not read the selected image file.'));
-      reader.onload = () => {
-        const rawUrl = reader.result as string;
-        const img = new Image();
-        img.onerror = () =>
-          reject(
-            new Error(
-              'This image format (e.g. HEIC on unsupported browser) could not be processed. Please try JPG, PNG, or WEBP.'
-            )
-          );
-        img.onload = () => {
-          const MAX_DIM = 800;
-          let { width, height } = img;
-          if (width > MAX_DIM || height > MAX_DIM) {
-            if (width >= height) {
-              height = Math.round((height * MAX_DIM) / width);
-              width = MAX_DIM;
-            } else {
-              width = Math.round((width * MAX_DIM) / height);
-              height = MAX_DIM;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            reject(new Error('Image compression failed (Canvas unavailable).'));
-            return;
-          }
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.7);
-          resolve(compressedDataUrl);
-        };
-        img.src = rawUrl;
-      };
-      reader.readAsDataURL(file);
-    });
+  const getFileExt = (file: File): string => {
+    const fromName = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (fromName && fromName.length <= 5) return fromName;
+    const fromMime = file.type.split('/')[1]?.toLowerCase().replace('jpeg', 'jpg');
+    return fromMime || 'jpg';
+  };
 
+  const formatFileSize = (bytes: number): string => {
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  };
+
+  /**
+   * Upload FULL ORIGINAL / UNCOMPRESSED image directly to Firebase Storage:
+   * staff_docs/{staffId}/face_photo.{ext}
+   * Never compresses, never resizes, never saves Base64 inside Firestore.
+   */
   const handlePortraitUpload = async (file?: File) => {
     if (!file) return;
     setPhotoError('');
     setPhotoSuccess('');
 
-    const extOk = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+    const extOk = /\.(jpe?g|png|webp|heic|heif|bmp|tiff?)$/i.test(file.name);
     const mimeOk = file.type.startsWith('image/') || file.type === '';
     if (!mimeOk && !extOk) {
-      setPhotoError('Unsupported file type. Please choose a JPG, JPEG, PNG, WEBP, or HEIC image.');
+      setPhotoError('Unsupported file type. Please choose an image file (JPG, PNG, WEBP, HEIC, etc.).');
       return;
     }
 
-    // Show instant preview thumbnail immediately while compressing/uploading
+    if (!isFirebaseConfigured) {
+      setPhotoError('Firebase Storage is not configured. Cannot upload full-resolution photo.');
+      return;
+    }
+
     const tempObjectUrl = URL.createObjectURL(file);
     setPortraitUrl(tempObjectUrl);
     setPhotoUploading(true);
 
-    try {
-      const compressedDataUrl = await compressImageToJpeg(file);
-      // Update live preview to compressed image
-      setPortraitUrl(compressedDataUrl);
-      URL.revokeObjectURL(tempObjectUrl);
+    const targetId =
+      mode === 'edit' && editingStaff ? editingStaff.id : formatStaffId(nextStaffNumber);
+    const ext = getFileExt(file);
+    const storagePath = `staff_docs/${targetId}/face_photo.${ext}`;
 
-      if (isFirebaseConfigured) {
-        const targetId =
-          mode === 'edit' && editingStaff ? editingStaff.id : formatStaffId(nextStaffNumber);
-        try {
-          const cloudUrl = await uploadPrivateDataUrl(
-            `staff/${targetId}/portrait/${Date.now()}.jpg`,
-            compressedDataUrl
-          );
-          if (cloudUrl) {
-            setPortraitUrl(cloudUrl);
-            setPhotoSuccess('Photo compressed & uploaded to Firebase Storage.');
-          } else {
-            setPhotoSuccess('Photo compressed (Base64) — will sync inside Firestore document.');
-          }
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Storage upload failed.';
-          setPhotoError(
-            `Firebase Storage upload failed (${msg}). Using compressed Base64 inside Firestore instead so the photo still syncs across devices.`
-          );
-        }
-      } else {
-        setPhotoSuccess('Photo compressed (Base64) & ready to save in Firestore.');
+    try {
+      const downloadUrl = await uploadPrivateFile(storagePath, file);
+      if (!downloadUrl) {
+        throw new Error('Firebase Storage did not return a download URL.');
       }
+      setPortraitUrl(downloadUrl);
+      setPhotoSuccess(
+        `Original quality uploaded (${formatFileSize(file.size)}) → ${storagePath}`
+      );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to process image.';
-      setPhotoError(msg);
+      const msg = err instanceof Error ? err.message : 'Storage upload failed.';
+      setPhotoError(`Upload failed: ${msg}. Check internet connection and Firebase Storage rules.`);
       setPortraitUrl(editingStaff?.portraitUrl || '');
-      URL.revokeObjectURL(tempObjectUrl);
     } finally {
+      URL.revokeObjectURL(tempObjectUrl);
       setPhotoUploading(false);
     }
   };
 
-  // High-resolution sharp image validation for Front & Back Aadhaar
-  const handleAadhaarUpload = (side: 'front' | 'back', file?: File) => {
+  /**
+   * Upload FULL ORIGINAL / UNCOMPRESSED Aadhaar Front/Back image directly to Firebase Storage:
+   * staff_docs/{staffId}/aadhaar_front.{ext}
+   * staff_docs/{staffId}/aadhaar_back.{ext}
+   * Zero compression, zero resizing, zero Base64 inside Firestore.
+   */
+  const handleAadhaarUpload = async (side: 'front' | 'back', file?: File) => {
     if (!file) return;
     setAadhaarError('');
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      const img = new Image();
-      img.onload = () => {
-        if (img.width < 400 || img.height < 250) {
-          setAadhaarError(
-            `Low-resolution / blurry ${side} Aadhaar image rejected (${img.width}x${img.height}px). Upload a sharp, clear original photo.`
-          );
-          return;
-        }
-        if (side === 'front') {
-          setAadhaarFrontName(file.name);
-          setAadhaarFrontUrl(dataUrl);
-        } else {
-          setAadhaarBackName(file.name);
-          setAadhaarBackUrl(dataUrl);
-        }
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
+    setAadhaarSuccess('');
+
+    if (!isFirebaseConfigured) {
+      setAadhaarError('Firebase Storage is not configured. Cannot upload Aadhaar document.');
+      return;
+    }
+
+    const targetId =
+      mode === 'edit' && editingStaff ? editingStaff.id : formatStaffId(nextStaffNumber);
+    const ext = getFileExt(file);
+    const storagePath = `staff_docs/${targetId}/aadhaar_${side}.${ext}`;
+
+    setAadhaarUploading(side);
+    try {
+      const downloadUrl = await uploadPrivateFile(storagePath, file);
+      if (!downloadUrl) {
+        throw new Error('Firebase Storage did not return a download URL.');
+      }
+      if (side === 'front') {
+        setAadhaarFrontName(file.name);
+        setAadhaarFrontUrl(downloadUrl);
+      } else {
+        setAadhaarBackName(file.name);
+        setAadhaarBackUrl(downloadUrl);
+      }
+      setAadhaarSuccess(
+        `Aadhaar ${side} uploaded at FULL original quality (${formatFileSize(file.size)}).`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Storage upload failed.';
+      setAadhaarError(
+        `Aadhaar ${side} upload failed: ${msg}. Check internet connection and Firebase Storage rules.`
+      );
+    } finally {
+      setAadhaarUploading(null);
+    }
   };
 
   // Flexible registration: never block if optional fields are missing!
@@ -514,13 +497,13 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
             />
             <div className="stack-sm" style={{ flex: 1, minWidth: 180 }}>
               <div style={{ fontSize: 12, fontWeight: 700 }}>
-                Profile Photo (JPG, PNG, JPEG, WEBP, HEIC)
+                Staff Face Photo — Full Original Quality (Zero Compression)
               </div>
               <label
                 className="btn btn-secondary btn-sm"
                 style={{ width: 'fit-content', opacity: photoUploading ? 0.6 : 1 }}
               >
-                <Upload size={14} /> {photoUploading ? 'Compressing / Uploading…' : 'Choose Photo'}
+                <Upload size={14} /> {photoUploading ? 'Uploading original to Storage…' : 'Choose Original Photo'}
                 <input
                   type="file"
                   accept="image/*"
@@ -925,25 +908,50 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
               Blurry/low-res uploads are rejected automatically.
             </div>
             <div className="form-grid form-grid-2">
-              <label className="btn btn-secondary btn-sm" style={{ justifyContent: 'flex-start' }}>
-                <Upload size={14} /> {aadhaarFrontName || 'Upload Front Aadhaar'}
+              <label
+                className="btn btn-secondary btn-sm"
+                style={{ justifyContent: 'flex-start', opacity: aadhaarUploading === 'front' ? 0.6 : 1 }}
+              >
+                <Upload size={14} />{' '}
+                {aadhaarUploading === 'front'
+                  ? 'Uploading original Front…'
+                  : aadhaarFrontName || 'Upload Front Aadhaar (Original)'}
                 <input
                   type="file"
                   accept="image/*"
                   style={{ display: 'none' }}
-                  onChange={(e) => handleAadhaarUpload('front', e.target.files?.[0])}
+                  disabled={aadhaarUploading !== null}
+                  onChange={(e) => {
+                    handleAadhaarUpload('front', e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
                 />
               </label>
-              <label className="btn btn-secondary btn-sm" style={{ justifyContent: 'flex-start' }}>
-                <Upload size={14} /> {aadhaarBackName || 'Upload Back Aadhaar'}
+              <label
+                className="btn btn-secondary btn-sm"
+                style={{ justifyContent: 'flex-start', opacity: aadhaarUploading === 'back' ? 0.6 : 1 }}
+              >
+                <Upload size={14} />{' '}
+                {aadhaarUploading === 'back'
+                  ? 'Uploading original Back…'
+                  : aadhaarBackName || 'Upload Back Aadhaar (Original)'}
                 <input
                   type="file"
                   accept="image/*"
                   style={{ display: 'none' }}
-                  onChange={(e) => handleAadhaarUpload('back', e.target.files?.[0])}
+                  disabled={aadhaarUploading !== null}
+                  onChange={(e) => {
+                    handleAadhaarUpload('back', e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
                 />
               </label>
             </div>
+            {aadhaarSuccess && (
+              <div style={{ fontSize: 11, color: '#047857', fontWeight: 600 }}>
+                {aadhaarSuccess}
+              </div>
+            )}
             {aadhaarError && <div className="notice notice-danger">{aadhaarError}</div>}
           </div>
 
@@ -951,8 +959,16 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary">
-              {mode === 'edit' ? 'Save Profile' : `Register ${formatStaffId(nextStaffNumber)}`}
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={photoUploading || aadhaarUploading !== null}
+            >
+              {photoUploading || aadhaarUploading !== null
+                ? 'Uploading Original…'
+                : mode === 'edit'
+                ? 'Save Profile'
+                : `Register ${formatStaffId(nextStaffNumber)}`}
             </button>
           </div>
         </form>

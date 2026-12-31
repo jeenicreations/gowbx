@@ -13,6 +13,7 @@ import {
 import { AppState, Department, SalarySlipRecord, StaffMember } from '../types';
 import { ContactIcons } from './ContactIcons';
 import { SalarySlipModal } from './SalarySlipModal';
+import { ImageViewerModal } from './ImageViewerModal';
 import {
   formatDateDisplay,
   formatDuration,
@@ -58,6 +59,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
   const [salaryModalOpen, setSalaryModalOpen] = useState(false);
   const [emAmountRs, setEmAmountRs] = useState('');
   const [emNote, setEmNote] = useState('');
+  const [viewer, setViewer] = useState<{ url: string; title: string; fileName?: string } | null>(null);
   const [emDate, setEmDate] = useState(getTodayIST());
 
   const countByDept = (d: Department) =>
@@ -352,25 +354,81 @@ export const StaffView: React.FC<StaffViewProps> = ({
 
             {(selectedStaff.aadhaarFrontUrl || selectedStaff.aadhaarBackUrl) && (
               <div className="surface-alt stack-sm">
-                <strong style={{ fontSize: 12 }}>Owner-Only Aadhaar Document Inspection</strong>
+                <strong style={{ fontSize: 12 }}>
+                  Owner-Only Aadhaar Document Inspection (Tap to Zoom / Download Original)
+                </strong>
                 <div className="form-grid form-grid-2">
                   {selectedStaff.aadhaarFrontUrl && (
                     <img
                       src={selectedStaff.aadhaarFrontUrl}
                       alt="Aadhaar Front"
-                      style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }}
+                      title="Tap to zoom & download original"
+                      onClick={() =>
+                        setViewer({
+                          url: selectedStaff.aadhaarFrontUrl!,
+                          title: `${selectedStaff.fullName} (${selectedStaff.id}) — Aadhaar Front`,
+                          fileName: selectedStaff.aadhaarFrontName || `${selectedStaff.id}_aadhaar_front.jpg`,
+                        })
+                      }
+                      style={{
+                        width: '100%',
+                        borderRadius: 8,
+                        border: '1px solid var(--border)',
+                        cursor: 'zoom-in',
+                      }}
                     />
                   )}
                   {selectedStaff.aadhaarBackUrl && (
                     <img
                       src={selectedStaff.aadhaarBackUrl}
                       alt="Aadhaar Back"
-                      style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }}
+                      title="Tap to zoom & download original"
+                      onClick={() =>
+                        setViewer({
+                          url: selectedStaff.aadhaarBackUrl!,
+                          title: `${selectedStaff.fullName} (${selectedStaff.id}) — Aadhaar Back`,
+                          fileName: selectedStaff.aadhaarBackName || `${selectedStaff.id}_aadhaar_back.jpg`,
+                        })
+                      }
+                      style={{
+                        width: '100%',
+                        borderRadius: 8,
+                        border: '1px solid var(--border)',
+                        cursor: 'zoom-in',
+                      }}
                     />
                   )}
                 </div>
               </div>
             )}
+            <div className="surface-alt row-between" style={{ alignItems: 'center', gap: 10 }}>
+              <div className="row" style={{ gap: 10 }}>
+                <img
+                  src={selectedStaff.portraitUrl}
+                  alt={selectedStaff.fullName}
+                  className="avatar"
+                  style={{ cursor: 'zoom-in' }}
+                  onClick={() =>
+                    setViewer({
+                      url: selectedStaff.portraitUrl,
+                      title: `${selectedStaff.fullName} (${selectedStaff.id}) — Face Photo`,
+                      fileName: `${selectedStaff.id}_face_photo.jpg`,
+                    })
+                  }
+                />
+                <div style={{ fontSize: 12 }}>
+                  <strong>Registered Face Photo</strong>
+                  <div style={{ color: 'var(--text-muted)' }}>Tap photo to zoom &amp; download original</div>
+                </div>
+              </div>
+            </div>
+            <ImageViewerModal
+              open={Boolean(viewer)}
+              url={viewer?.url || ''}
+              title={viewer?.title || ''}
+              fileName={viewer?.fileName}
+              onClose={() => setViewer(null)}
+            />
           </div>
         )}
 
