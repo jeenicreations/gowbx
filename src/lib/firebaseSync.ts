@@ -119,15 +119,18 @@ export async function deleteCloudDoc(collectionName: string, docId: string): Pro
   await deleteDoc(doc(firestore, collectionName, docId));
 }
 
-/** Save or update a staff record in Firestore `staff/{id}` (includes portraitUrl Base64 or Storage URL). */
+/** Save or update a staff record in Firestore `staff/{id}` (includes normalized 10-digit personal phone across unified fields). */
 export async function syncStaffToCloud(member: StaffMember): Promise<void> {
   const firestore = assertDb();
+  const clean10 = (member.phone || '').replace(/\D/g, '').slice(-10);
   await setDoc(
     doc(firestore, COLLECTIONS.staff, member.id),
     stripUndefined({
       ...member,
-      employeePersonalNumber: member.phone || '',
-      personalPhone: member.phone || '',
+      phone: clean10 || member.phone || '',
+      employeePersonalNumber: clean10 || member.phone || '',
+      personalPhone: clean10 || member.phone || '',
+      phoneE164: clean10.length === 10 ? `+91${clean10}` : null,
       facePhotoUrl: member.portraitUrl || null,
       status: member.active ? 'Active' : 'Resigned',
       currentCycleStartDate: member.salaryCycleStartDate ?? null,

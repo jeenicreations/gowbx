@@ -59,7 +59,9 @@ import {
   STAFF_NOT_FOUND_MESSAGE,
   OtpLoginScreen,
   isAuthorizedPhone,
+  normalizePhone10,
   normalizeToIndianE164,
+  staffDocMatchesPhone,
 } from './components/OtpLoginScreen';
 import { StaffSelfPortal } from './components/StaffSelfPortal';
 import { playAttendanceSuccessChime } from './lib/sound';
@@ -244,23 +246,13 @@ export function App() {
           try {
             await user.getIdToken();
             const snap = await getDocs(collection(db, 'staff'));
+            const userPhone10 = normalizePhone10(userE164);
             const match = snap.docs
-              .map(
-                (d) =>
-                  ({ id: d.id, ...(d.data() as object) }) as StaffMember & {
-                    personalPhone?: string;
-                    employeePersonalNumber?: string;
-                  }
-              )
+              .map((d) => ({ id: d.id, ...(d.data() as object) }) as StaffMember)
               .find((s) => {
                 if (s.active === false) return false;
                 if (requestedStaffId && s.id.toUpperCase() !== requestedStaffId) return false;
-                const p0 = s.employeePersonalNumber
-                  ? normalizeToIndianE164(s.employeePersonalNumber)
-                  : '';
-                const p1 = s.personalPhone ? normalizeToIndianE164(s.personalPhone) : '';
-                const p2 = s.phone ? normalizeToIndianE164(s.phone) : '';
-                return p0 === userE164 || p1 === userE164 || p2 === userE164;
+                return staffDocMatchesPhone(s as unknown as Record<string, unknown>, userPhone10);
               });
             if (match && !cancelled) {
               setStaffSession(match);

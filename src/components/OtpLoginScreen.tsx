@@ -36,27 +36,52 @@ export function normalizeToIndianE164(raw: string): string {
   return digits ? `+${digits}` : '';
 }
 
-/** Strict check against ONLY `employeePersonalNumber`, `personalPhone`, or `phone` (never nickname/alternate phones). */
-export async function isRegisteredStaffPersonalPhone(normalizedE164: string): Promise<boolean> {
-  if (!db) return false;
+/** Normalize any phone value to strictly its last 10 digits (strips +91, spaces, dashes, parens). */
+export function normalizePhone10(val?: string | null): string {
+  if (!val) return '';
+  return String(val).replace(/\D/g, '').slice(-10);
+}
+
+/** Check ALL known staff phone field names using last-10-digit normalization. */
+export function staffDocMatchesPhone(data: Record<string, unknown>, target10: string): boolean {
+  if (!target10 || target10.length !== 10) return false;
+  const fields = [
+    data.employeePersonalNumber,
+    data.personalPhone,
+    data.phone,
+    data.phoneNumber,
+    data.mobile,
+    data.contactNumber,
+  ];
+  return fields.some((v) => typeof v === 'string' && normalizePhone10(v) === target10);
+}
+
+/**
+ * Pre-check Firestore `staff` before sending OTP.
+ * If Firestore rules throw `permission-denied` before login, returns `'auth-first'` so OTP proceeds
+ * and `App.tsx` strictly verifies the staff document right after `auth.currentUser` is authenticated.
+ */
+export async function precheckStaffPersonalPhone(
+  normalizedE164: string
+): Promise<'matched' | 'not-found' | 'auth-first'> {
+  if (!db) return 'auth-first';
+  const target10 = normalizePhone10(normalizedE164);
+  if (target10.length !== 10) return 'not-found';
   try {
     const snap = await getDocs(collection(db, 'staff'));
-    return snap.docs.some((d) => {
-      const data = d.data() as {
-        phone?: string;
-        personalPhone?: string;
-        employeePersonalNumber?: string;
-        active?: boolean;
-      };
+    const found = snap.docs.some((d) => {
+      const data = d.data() as Record<string, unknown>;
       if (data.active === false) return false;
-      const p0 = data.employeePersonalNumber ? normalizeToIndianE164(data.employeePersonalNumber) : '';
-      const p1 = data.personalPhone ? normalizeToIndianE164(data.personalPhone) : '';
-      const p2 = data.phone ? normalizeToIndianE164(data.phone) : '';
-      return p0 === normalizedE164 || p1 === normalizedE164 || p2 === normalizedE164;
+      return staffDocMatchesPhone(data, target10);
     });
+    return found ? 'matched' : 'not-found';
   } catch (err) {
-    console.warn('[Auth] Could not pre-check staff personal phone:', err);
-    return false;
+    const code = (err as { code?: string })?.code || '';
+    console.warn('[Auth] Pre-login staff lookup blocked (proceeding with auth-first OTP):', code, err);
+    if (code === 'permission-denied' || code.includes('permission')) {
+      return 'auth-first';
+    }
+    return 'auth-first';
   }
 }
 
@@ -183,8 +208,8 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
     const isAdmin = ALLOWED_AUTH_PHONES.has(normalized);
     if (!isAdmin) {
       setSending(true);
-      const isStaff = await isRegisteredStaffPersonalPhone(normalized);
-      if (!isStaff) {
+      const check = await precheckStaffPersonalPhone(normalized);
+      if (check === 'not-found') {
         setSending(false);
         setError(STAFF_NOT_FOUND_MESSAGE);
         return;

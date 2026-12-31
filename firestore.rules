@@ -36,11 +36,15 @@ service cloud.firestore {
       allow write: if isAuthorizedAdmin();
     }
 
-    // Staff directory: Admin full access; Staff can read ONLY their own record matched by phone/personalPhone
+    // Staff directory: Admin full access; Staff can read ONLY their own record matched by any official phone field
     match /staff/{staffId} {
       allow read: if isAuthorizedAdmin() ||
+        matchesUserPhone(resource.data.employeePersonalNumber) ||
+        matchesUserPhone(resource.data.personalPhone) ||
         matchesUserPhone(resource.data.phone) ||
-        matchesUserPhone(resource.data.personalPhone);
+        matchesUserPhone(resource.data.phoneNumber) ||
+        matchesUserPhone(resource.data.mobile) ||
+        matchesUserPhone(resource.data.contactNumber);
       allow write: if isAuthorizedAdmin();
     }
 
