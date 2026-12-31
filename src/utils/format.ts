@@ -1,6 +1,20 @@
 import { OfficeBranch, LiveLocationPing, LiveGpsStatus } from '../types';
 
 export const BUSINESS_TZ = 'Asia/Kolkata';
+export const ATTENDANCE_START_DATE = '2027-01-02';
+
+export function getActiveAttendanceDate(): string {
+  const today = getTodayIST();
+  return today >= ATTENDANCE_START_DATE ? today : ATTENDANCE_START_DATE;
+}
+
+/** True only when a real uploaded face photo exists (not blank or SVG initials avatar). */
+export function hasUploadedFacePhoto(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return !trimmed.startsWith('data:image/svg+xml');
+}
 
 export function formatStaffId(seq: number): string {
   return `WB${String(seq).padStart(3, '0')}`;

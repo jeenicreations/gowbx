@@ -37,9 +37,11 @@ import {
   formatStaffId,
   generateId,
   generateSecureToken,
+  getActiveAttendanceDate,
   getTodayIST,
   normalizeIndianPhone,
   ParsedListingDraft,
+  ATTENDANCE_START_DATE,
 } from './utils/format';
 import { HomeView } from './components/HomeView';
 import { StaffView } from './components/StaffView';
@@ -65,6 +67,7 @@ import {
   syncEmergencyToCloud,
   syncLeadershipToCloud,
   syncLiveLocationToCloud,
+  syncLocationsToCloud,
   syncMessageToCloud,
   syncPaymentToCloud,
   syncSalarySlipToCloud,
@@ -125,7 +128,7 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [moreSection, setMoreSection] = useState<MoreSection>('menu');
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayIST());
+  const [selectedDate, setSelectedDate] = useState<string>(getActiveAttendanceDate());
   const [deptFilter, setDeptFilter] = useState<'BOTH' | Department>('BOTH');
   const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -291,7 +294,9 @@ export function App() {
       subscribeCollection<AttendanceRecord>(
         COLLECTIONS.attendance,
         (rows) => {
-          setState((prev) => ({ ...prev, attendance: rows }));
+          // Attendance calendar starts fresh on Day 1 = January 2, 2027 (no 2026 records shown)
+          const valid2027 = rows.filter((a) => (a.date || '') >= ATTENDANCE_START_DATE);
+          setState((prev) => ({ ...prev, attendance: valid2027 }));
         },
         onSubError
       ),
@@ -406,6 +411,19 @@ export function App() {
         COLLECTIONS.trash,
         (rows) => {
           setState((prev) => ({ ...prev, trash: rows }));
+        },
+        onSubError
+      ),
+      subscribeDocument<{ branches?: OfficeBranch[] }>(
+        COLLECTIONS.settings,
+        'locations',
+        (locData) => {
+          if (locData?.branches && Array.isArray(locData.branches) && locData.branches.length > 0) {
+            setState((prev) => ({
+              ...prev,
+              settings: { ...prev.settings, branches: locData.branches! },
+            }));
+          }
         },
         onSubError
       ),
@@ -1609,9 +1627,16 @@ export function App() {
                 },
               });
             }}
-            onUpdateBranches={(branches: OfficeBranch[]) =>
-              handleUpdateSettings({ branches }, 'Branch settings synced')
-            }
+            onUpdateBranches={(branches: OfficeBranch[]) => {
+              const nextSettings: AppSettings = { ...state.settings, branches };
+              setState((prev) => ({ ...prev, settings: nextSettings }));
+              Promise.all([
+                syncLocationsToCloud(branches),
+                syncSettingsToCloud(nextSettings, state.nextStaffNumber),
+              ])
+                .then(() => showToast('Ongole Branch 1 & 2 GPS saved to Firestore (settings/locations)'))
+                .catch((err) => handleCloudWriteError('branch locations', err));
+            }}
             onUpdateMinHours={(minFullDayHours: number) =>
               handleUpdateSettings({ minFullDayHours }, `Min full-day hours: ${minFullDayHours}h`)
             }

@@ -17,6 +17,7 @@ import {
   formatDateDisplay,
   formatDuration,
   formatTimeIST,
+  hasUploadedFacePhoto,
   isBirthdayToday,
   toWhatsAppUrl,
 } from '../utils/format';
@@ -85,6 +86,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   };
 
   const performAutoCaptureAndSubmit = (targetStaff: StaffMember, isKiosk: boolean) => {
+    if (!hasUploadedFacePhoto(targetStaff.portraitUrl)) {
+      setScanDone(false);
+      setScanStatusMsg(
+        'Face photo not uploaded. Please upload staff face photo in Staff Details first.'
+      );
+      return;
+    }
+
     let snapshot: string | undefined;
     if (videoRef.current && videoRef.current.videoWidth > 0) {
       const canvas = document.createElement('canvas');
@@ -99,17 +108,21 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     if (!snapshot) snapshot = targetStaff.portraitUrl;
     setCapturedPhoto(snapshot);
 
-    const branch =
-      state.settings.branches.find((b) => b.id === gpsPreviewBranchId) ||
-      state.settings.branches[0];
-
     const submitWithCoords = (lat: number, lng: number, accuracyM: number) => {
       const geo = checkGeofence(lat, lng, state.settings.branches);
-      const branchId = geo?.nearest.id || branch.id;
+      if (!geo || !geo.inside) {
+        const dist = geo ? Math.round(geo.distanceMeters) : 0;
+        const nearestName = geo?.nearest.name || 'office branch';
+        setScanDone(false);
+        setScanStatusMsg(
+          `Outside office geofence (${dist} m from ${nearestName}). Move inside Ongole Branch 1 or Branch 2 radius to check in.`
+        );
+        return;
+      }
       const res = onRecordPunch(
         targetStaff.id,
         selectedDate,
-        branchId,
+        geo.nearest.id,
         lat,
         lng,
         accuracyM,
@@ -119,7 +132,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       setScanStatusMsg(res.ok ? 'Attendance is Done' : res.message);
 
       if (isKiosk && res.ok) {
-        // Kiosk mode: auto-reset for next employee after brief confirmation
         window.setTimeout(() => {
           setCapturedPhoto(null);
           setScanDone(false);
@@ -131,11 +143,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => submitWithCoords(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
-        () => submitWithCoords(branch.lat, branch.lng, 12),
-        { enableHighAccuracy: true, timeout: 3000, maximumAge: 0 }
+        (err) => {
+          setScanDone(false);
+          setScanStatusMsg(
+            `GPS required (${err.message}). Enable location inside Ongole Branch 1 or Branch 2.`
+          );
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
       );
     } else {
-      submitWithCoords(branch.lat, branch.lng, 12);
+      setScanDone(false);
+      setScanStatusMsg('GPS is not supported on this device.');
     }
   };
 

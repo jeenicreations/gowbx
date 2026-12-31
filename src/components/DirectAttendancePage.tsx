@@ -5,6 +5,7 @@ import {
   checkGeofence,
   formatDateDisplay,
   formatTimeIST,
+  hasUploadedFacePhoto,
   isBirthdayToday,
 } from '../utils/format';
 
@@ -40,6 +41,14 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
     let cancelled = false;
     let timer: number | null = null;
 
+    if (!hasUploadedFacePhoto(staff.portraitUrl)) {
+      setDone(false);
+      setStatusMsg(
+        'Face photo not uploaded. Please upload staff face photo in Staff Details first.'
+      );
+      return;
+    }
+
     const captureAndSubmit = () => {
       if (cancelled) return;
       let snapshot = staff.portraitUrl;
@@ -55,13 +64,21 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
       }
       setCapturedPhoto(snapshot);
 
-      const defaultBranch = state.settings.branches[0];
       const finish = (lat: number, lng: number, acc: number) => {
         if (cancelled) return;
         const geo = checkGeofence(lat, lng, state.settings.branches);
-        const branch = geo?.nearest || defaultBranch;
-        setBranchLabel(branch.name);
-        const res = onRecordPunch(staff.id, today, branch.id, lat, lng, acc, snapshot);
+        if (!geo || !geo.inside) {
+          const dist = geo ? Math.round(geo.distanceMeters) : 0;
+          const nearestName = geo?.nearest.name || 'office branch';
+          setDone(false);
+          setBranchLabel(nearestName);
+          setStatusMsg(
+            `Outside office geofence (${dist} m from ${nearestName}). Check-in blocked — move inside Ongole Branch 1 or Branch 2 radius.`
+          );
+          return;
+        }
+        setBranchLabel(geo.nearest.name);
+        const res = onRecordPunch(staff.id, today, geo.nearest.id, lat, lng, acc, snapshot);
         setDone(res.ok);
         setStatusMsg(res.ok ? "Your attendance is done. Let's do work." : res.message);
       };
@@ -69,11 +86,18 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
           (pos) => finish(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
-          () => finish(defaultBranch.lat, defaultBranch.lng, 12),
-          { enableHighAccuracy: true, timeout: 3000, maximumAge: 0 }
+          (err) => {
+            if (cancelled) return;
+            setDone(false);
+            setStatusMsg(
+              `GPS required for attendance (${err.message}). Please enable location access inside Ongole Branch 1 or Branch 2.`
+            );
+          },
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
         );
       } else {
-        finish(defaultBranch.lat, defaultBranch.lng, 12);
+        setDone(false);
+        setStatusMsg('GPS is not supported on this device.');
       }
     };
 

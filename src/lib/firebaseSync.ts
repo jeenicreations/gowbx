@@ -308,6 +308,19 @@ export async function syncTrashToCloud(item: TrashRecord): Promise<void> {
   );
 }
 
+/** Save dual branch GPS locations directly in Firestore `settings/locations`. */
+export async function syncLocationsToCloud(branches: AppSettings['branches']): Promise<void> {
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.settings, 'locations'),
+    stripUndefined({
+      branches,
+      updatedAtServer: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+}
+
 /** Save company branches, theme, password hash, and nextStaffNumber in `settings/company`. */
 export async function syncSettingsToCloud(
   settings: AppSettings,
