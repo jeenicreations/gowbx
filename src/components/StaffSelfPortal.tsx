@@ -46,6 +46,8 @@ interface StaffSelfPortalProps {
   branches: OfficeBranch[];
   onSignOut: () => void;
   signingOut?: boolean;
+  testMode?: boolean;
+  onSwitchTestRole?: () => void;
 }
 
 export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
@@ -53,6 +55,8 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
   branches,
   onSignOut,
   signingOut,
+  testMode = false,
+  onSwitchTestRole,
 }) => {
   const today = getActiveAttendanceDate();
   const weekStart = addDaysToDateKey(today, -6);
@@ -71,6 +75,70 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
   // Strictly isolated listeners scoped ONLY to this employee's staffId + public yesterday leaderboard
   useEffect(() => {
     if (!db) return;
+    if (testMode) {
+      // Load demo stats strictly in local memory (never writes to live staff/payroll)
+      setPayments([
+        {
+          id: 'demo-p1',
+          date: today,
+          staffId: staff.id,
+          departmentAtCollection: 'Non-IT',
+          amountPaise: 1250000,
+          note: 'Demo Today',
+          serverTimestamp: new Date().toISOString(),
+          revision: 1,
+          idempotencyKey: 'demo-1',
+        },
+        {
+          id: 'demo-p2',
+          date: addDaysToDateKey(today, -2),
+          staffId: staff.id,
+          departmentAtCollection: 'Non-IT',
+          amountPaise: 2800000,
+          note: 'Demo Week',
+          serverTimestamp: new Date().toISOString(),
+          revision: 1,
+          idempotencyKey: 'demo-2',
+        },
+      ]);
+      setEditorWork([
+        {
+          id: 'demo-w1',
+          date: today,
+          staffId: staff.id,
+          quantity: 4,
+          note: 'Visual',
+          serverTimestamp: new Date().toISOString(),
+          revision: 1,
+        },
+        {
+          id: 'demo-w2',
+          date: addDaysToDateKey(today, -1),
+          staffId: staff.id,
+          quantity: 6,
+          note: 'Strong',
+          serverTimestamp: new Date().toISOString(),
+          revision: 1,
+        },
+        {
+          id: 'demo-w3',
+          date: addDaysToDateKey(today, -3),
+          staffId: staff.id,
+          quantity: 5,
+          note: 'Model+Visual',
+          serverTimestamp: new Date().toISOString(),
+          revision: 1,
+        },
+      ]);
+      const unsubLb = onSnapshot(
+        doc(db, 'leaderboard', 'yesterday'),
+        (snap) => {
+          if (snap.exists()) setLeaderboard(snap.data() as YesterdayLeaderboard);
+        },
+        () => {}
+      );
+      return () => unsubLb();
+    }
     const unsubs = [
       onSnapshot(
         query(collection(db, 'payments'), where('staffId', '==', staff.id)),
@@ -109,7 +177,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
       ),
     ];
     return () => unsubs.forEach((fn) => fn());
-  }, [staff.id]);
+  }, [staff.id, testMode, today]);
 
   // Telecaller earnings breakdowns (ONLY own records)
   const tcStats = useMemo(() => {
@@ -167,6 +235,47 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
     if (punchBusy) return;
     setPunchBusy(true);
     setPunchOk(false);
+
+    if (testMode) {
+      const nowIso = new Date().toISOString();
+      const demoBranch = branches[0];
+      if (action === 'in') {
+        const rec: AttendanceRecord = {
+          id: `demo_${today}`,
+          date: today,
+          staffId: staff.id,
+          checkInUtc: nowIso,
+          checkInBranchId: demoBranch?.id || 'ongole-branch-1',
+          status: 'Half day',
+          isLate: false,
+          verifiedBiometric: useBiometric,
+          method: useBiometric ? 'biometric' : 'face',
+          revision: 1,
+        };
+        setAttendance([rec]);
+        setPunchOk(true);
+        setPunchMsg('Attendance is Done! (Test Mode Check-In — not saved to real payroll)');
+      } else {
+        const updated: AttendanceRecord = {
+          ...(todayRec || {
+            id: `demo_${today}`,
+            date: today,
+            staffId: staff.id,
+            verifiedBiometric: useBiometric,
+            revision: 1,
+          }),
+          checkOutUtc: nowIso,
+          status: 'Full day',
+        };
+        setAttendance([updated]);
+        setPunchOk(true);
+        setPunchMsg('Attendance is Done! (Test Mode Full Day — not saved to real payroll)');
+      }
+      playAttendanceSuccessChime();
+      setPunchBusy(false);
+      return;
+    }
+
     setPunchMsg('Checking Ongole Branch GPS (100m radius)…');
 
     if (!navigator.geolocation) {
@@ -287,15 +396,28 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
               <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{staff.fullName}</div>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn-topbar"
-            disabled={signingOut}
-            onClick={onSignOut}
-            title="Sign Out"
-          >
-            <LogOut size={14} /> {signingOut ? '…' : 'Logout'}
-          </button>
+          <div className="row" style={{ gap: 6 }}>
+            {testMode && onSwitchTestRole && (
+              <button
+                type="button"
+                className="btn-topbar"
+                onClick={onSwitchTestRole}
+                style={{ fontSize: 10, padding: '5px 8px' }}
+                title="Switch between Telecaller and Editor views"
+              >
+                Switch Role (Test Mode)
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-topbar"
+              disabled={signingOut}
+              onClick={onSignOut}
+              title="Sign Out"
+            >
+              <LogOut size={14} /> {signingOut ? '…' : 'Logout'}
+            </button>
+          </div>
         </div>
       </header>
 
