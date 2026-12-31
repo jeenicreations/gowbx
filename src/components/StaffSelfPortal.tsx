@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
-  Fingerprint,
   LogOut,
   MapPin,
   Plus,
@@ -35,7 +34,6 @@ import {
 } from '../utils/format';
 import { syncAttendanceToCloud, syncWorkLogToCloud } from '../lib/firebaseSync';
 import { playAttendanceSuccessChime } from '../lib/sound';
-import { verifyBiometric } from '../lib/biometric';
 import { FullScreenFaceScanner } from './FullScreenFaceScanner';
 
 interface YesterdayLeaderboard {
@@ -51,8 +49,6 @@ interface StaffSelfPortalProps {
   branches: OfficeBranch[];
   onSignOut: () => void;
   signingOut?: boolean;
-  testMode?: boolean;
-  onSwitchTestRole?: () => void;
 }
 
 export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
@@ -60,8 +56,6 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
   branches,
   onSignOut,
   signingOut,
-  testMode = false,
-  onSwitchTestRole,
 }) => {
   const today = getActiveAttendanceDate();
   const yesterday = addDaysToDateKey(today, -1);
@@ -100,84 +94,6 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
 
   useEffect(() => {
     if (!db) return;
-    if (testMode) {
-      setPayments([
-        {
-          id: 'demo-p1',
-          date: today,
-          staffId: staff.id,
-          departmentAtCollection: staff.department,
-          amountPaise: 1250000,
-          note: 'Today',
-          serverTimestamp: new Date().toISOString(),
-          revision: 1,
-          idempotencyKey: 'demo-1',
-        },
-        {
-          id: 'demo-p2',
-          date: yesterday,
-          staffId: staff.id,
-          departmentAtCollection: staff.department,
-          amountPaise: 1850000,
-          note: 'Yesterday',
-          serverTimestamp: new Date().toISOString(),
-          revision: 1,
-          idempotencyKey: 'demo-y',
-        },
-        {
-          id: 'demo-p3',
-          date: addDaysToDateKey(today, -3),
-          staffId: staff.id,
-          departmentAtCollection: staff.department,
-          amountPaise: 2400000,
-          note: 'This Week',
-          serverTimestamp: new Date().toISOString(),
-          revision: 1,
-          idempotencyKey: 'demo-2',
-        },
-      ]);
-      setEditorWork([
-        {
-          id: 'demo-w1',
-          date: today,
-          staffId: staff.id,
-          videoType: 'Visual',
-          quantity: 4,
-          note: 'Visual',
-          serverTimestamp: new Date().toISOString(),
-          revision: 1,
-        },
-        {
-          id: 'demo-w2',
-          date: yesterday,
-          staffId: staff.id,
-          videoType: 'Strong',
-          quantity: 6,
-          note: 'Strong',
-          serverTimestamp: new Date().toISOString(),
-          revision: 1,
-        },
-        {
-          id: 'demo-w3',
-          date: addDaysToDateKey(today, -2),
-          staffId: staff.id,
-          videoType: 'Model+Visual',
-          quantity: 5,
-          note: 'Model+Visual',
-          serverTimestamp: new Date().toISOString(),
-          revision: 1,
-        },
-      ]);
-      const unsubLb = onSnapshot(
-        doc(db, 'leaderboard', 'yesterday'),
-        (snap) => {
-          if (snap.exists()) setLeaderboard(snap.data() as YesterdayLeaderboard);
-        },
-        () => {}
-      );
-      return () => unsubLb();
-    }
-
     const unsubs = [
       onSnapshot(
         query(collection(db, 'payments'), where('staffId', '==', staff.id)),
@@ -246,7 +162,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
       ),
     ];
     return () => unsubs.forEach((fn) => fn());
-  }, [staff.id, staff.department, testMode, today, yesterday]);
+  }, [staff.id, staff.department, today, yesterday]);
 
   // Telecaller payments totals (Strictly OWN data only)
   const tcStats = useMemo(() => {
@@ -319,15 +235,11 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
 
     setEditorWork((prev) => [entry, ...prev]);
 
-    if (!testMode) {
-      try {
-        await syncWorkLogToCloud({ ...entry, kind: 'editor' });
-        setLogMsg(`Saved +${qty} ${logVideoType} video(s)!`);
-      } catch (err) {
-        setLogMsg(err instanceof Error ? err.message : 'Failed to save video count.');
-      }
-    } else {
-      setLogMsg(`Demo: Added +${qty} ${logVideoType} video(s) (Test Mode).`);
+    try {
+      await syncWorkLogToCloud({ ...entry, kind: 'editor' });
+      setLogMsg(`Saved +${qty} ${logVideoType} video(s)!`);
+    } catch (err) {
+      setLogMsg(err instanceof Error ? err.message : 'Failed to save video count.');
     }
     setLogQty('1');
   };
@@ -343,7 +255,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
     setPunchMsg(null);
     setPunchOk(false);
 
-    if (!testMode && !hasUploadedFacePhoto(registeredFaceUrl)) {
+    if (!hasUploadedFacePhoto(registeredFaceUrl)) {
       setPunchMsg('Error: Attendance Not Done! Face does not match registered staff photo.');
       return;
     }
@@ -357,16 +269,10 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
     setPunchBusy(true);
     setPunchOk(false);
     setCameraOpen(false);
-
-    if (testMode) {
-      await finalizePunch(cameraAction, false, 15.513118, 80.03592, 10, branches[0], snapshot);
-      return;
-    }
-
-    await runGpsThenPunch(cameraAction, false, snapshot);
+    await runGpsThenPunch(cameraAction, snapshot);
   };
 
-  const runGpsThenPunch = async (action: 'in' | 'out', useBiometric: boolean, snapshot?: string) => {
+  const runGpsThenPunch = async (action: 'in' | 'out', snapshot?: string) => {
     setPunchMsg('Checking Ongole Branch GPS (100m radius)…');
     if (!navigator.geolocation) {
       setPunchMsg('Error: Attendance Not Done! GPS is not supported on this device.');
@@ -385,24 +291,8 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           setPunchBusy(false);
           return;
         }
-        if (useBiometric) {
-          setPunchMsg('GPS verified! Confirming Fingerprint / Face…');
-          try {
-            const verified = await verifyBiometric();
-            if (!verified) {
-              setPunchMsg('Error: Attendance Not Done! Biometric verification cancelled.');
-              setPunchBusy(false);
-              return;
-            }
-          } catch (err) {
-            setPunchMsg(err instanceof Error ? err.message : 'Biometric failed.');
-            setPunchBusy(false);
-            return;
-          }
-        }
         await finalizePunch(
           action,
-          useBiometric,
           pos.coords.latitude,
           pos.coords.longitude,
           Math.round(pos.coords.accuracy),
@@ -420,7 +310,6 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
 
   const finalizePunch = async (
     action: 'in' | 'out',
-    useBiometric: boolean,
     lat: number,
     lng: number,
     acc: number,
@@ -430,9 +319,9 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
     try {
       const nowIso = new Date().toISOString();
       if (action === 'in') {
-        const late = testMode ? false : isCheckInLate(nowIso, branch);
+        const late = isCheckInLate(nowIso, branch);
         const rec: AttendanceRecord = {
-          id: testMode ? `demo_${today}` : `${staff.id}_${today}`,
+          id: `${staff.id}_${today}`,
           date: today,
           staffId: staff.id,
           checkInUtc: nowIso,
@@ -443,17 +332,12 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           capturedPhotoUrl: snapshot,
           status: 'Half day',
           isLate: late,
-          verifiedBiometric: useBiometric,
-          method: useBiometric ? 'biometric' : 'face',
+          verifiedBiometric: false,
+          method: 'face',
           revision: (todayRec?.revision || 0) + 1,
         };
-        if (testMode) {
-          setAttendance([rec]);
-          setPunchMsg('Attendance Done! (Test Mode Check-In)');
-        } else {
-          await syncAttendanceToCloud(rec);
-          setPunchMsg(`Attendance Done! Check-In recorded at ${branch?.name}${late ? ' (Late)' : ''}.`);
-        }
+        await syncAttendanceToCloud(rec);
+        setPunchMsg(`Attendance Done! Check-In recorded at ${branch?.name}${late ? ' (Late)' : ''}.`);
       } else {
         const durationMin = todayRec?.checkInUtc
           ? Math.max(
@@ -463,10 +347,10 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           : 0;
         const updated: AttendanceRecord = {
           ...(todayRec || {
-            id: testMode ? `demo_${today}` : `${staff.id}_${today}`,
+            id: `${staff.id}_${today}`,
             date: today,
             staffId: staff.id,
-            verifiedBiometric: useBiometric,
+            verifiedBiometric: false,
             revision: 1,
           }),
           checkOutUtc: nowIso,
@@ -476,16 +360,11 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           checkOutAccuracyM: acc,
           durationMinutes: durationMin,
           status: 'Full day',
-          method: useBiometric ? 'biometric' : todayRec?.method || 'face',
+          method: 'face',
           revision: (todayRec?.revision || 1) + 1,
         };
-        if (testMode) {
-          setAttendance([updated]);
-          setPunchMsg('Attendance Done! (Test Mode Full Day)');
-        } else {
-          await syncAttendanceToCloud(updated);
-          setPunchMsg(`Attendance Done! Full Day Present (${branch?.name}).`);
-        }
+        await syncAttendanceToCloud(updated);
+        setPunchMsg(`Attendance Done! Full Day Present (${branch?.name}).`);
       }
       setPunchOk(true);
       playAttendanceSuccessChime();
@@ -514,16 +393,6 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
             </div>
           </div>
           <div className="row" style={{ gap: 6 }}>
-            {testMode && onSwitchTestRole && (
-              <button
-                type="button"
-                className="btn-topbar"
-                onClick={onSwitchTestRole}
-                style={{ fontSize: 10, padding: '5px 8px' }}
-              >
-                {isEditor ? 'Switch to Telecaller' : 'Switch to Editor'}
-              </button>
-            )}
             <button
               type="button"
               className="btn-topbar"
@@ -819,7 +688,6 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
               staffName={staff.fullName}
               staffId={staff.id}
               registeredFaceUrl={registeredFaceUrl}
-              testMode={testMode}
               busy={punchBusy}
               onSubmit={handleVerifiedScannerSubmit}
               onClose={() => setCameraOpen(false)}
@@ -856,23 +724,6 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
                 onClick={() => openFaceCamera('out')}
               >
                 <Camera size={14} /> Face Check-Out
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={punchBusy || Boolean(todayRec?.checkOutUtc)}
-                onClick={async () => {
-                  const action = todayRec?.checkInUtc ? 'out' : 'in';
-                  setPunchBusy(true);
-                  setPunchOk(false);
-                  if (testMode) {
-                    await finalizePunch(action, true, 15.513118, 80.03592, 10, branches[0]);
-                  } else {
-                    await runGpsThenPunch(action, true);
-                  }
-                }}
-              >
-                <Fingerprint size={14} /> Biometric {todayRec?.checkInUtc ? 'Check-Out' : 'Check-In'}
               </button>
             </div>
 

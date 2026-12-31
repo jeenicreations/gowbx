@@ -22,12 +22,6 @@ export const ACCESS_DENIED_MESSAGE =
   'Access Denied: This number is not authorized to log in.';
 export const STAFF_NOT_FOUND_MESSAGE =
   'Number not registered in Staff Personal Data. Contact Admin.';
-export const TEST_ACCOUNT_PHONE = '+919989173897';
-
-export function isTestAccountPhone(phone?: string | null): boolean {
-  if (!phone) return false;
-  return normalizeToIndianE164(phone) === TEST_ACCOUNT_PHONE;
-}
 
 /** Strictly normalize any Indian phone input to +91XXXXXXXXXX (no spaces, dashes, or duplicate +91). */
 export function normalizeToIndianE164(raw: string): string {
@@ -181,8 +175,7 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
     }
 
     const isAdmin = ALLOWED_AUTH_PHONES.has(normalized);
-    const isTestAccount = isTestAccountPhone(normalized);
-    if (!isAdmin && !isTestAccount) {
+    if (!isAdmin) {
       setSending(true);
       const isStaff = await isRegisteredStaffPersonalPhone(normalized);
       if (!isStaff) {

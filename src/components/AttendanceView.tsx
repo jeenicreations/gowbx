@@ -532,8 +532,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               const branch = rec?.checkInBranchId
                 ? state.settings.branches.find((b) => b.id === rec.checkInBranchId)?.name
                 : undefined;
-              const personalUrl = `${window.location.origin}/attendance/${s.id}/${s.personalLinkToken || 'link'}`;
-              const waMessage = `Hello ${s.fullName} (${s.id}),\nPlease open your WORLD BUILDING personal self-attendance link on your phone to check in / out:\n${personalUrl}`;
+              const personalUrl = `${window.location.origin}/?staffId=${s.id}`;
+              const waMessage = `Hello ${s.fullName} (${s.id}),\nPlease open your WORLD BUILDING personal login & attendance link and sign in with your registered mobile number + OTP:\n${personalUrl}`;
 
               return (
                 <div key={s.id} className="card stack-sm">

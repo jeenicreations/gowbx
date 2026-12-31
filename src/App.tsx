@@ -59,7 +59,6 @@ import {
   STAFF_NOT_FOUND_MESSAGE,
   OtpLoginScreen,
   isAuthorizedPhone,
-  isTestAccountPhone,
   normalizeToIndianE164,
 } from './components/OtpLoginScreen';
 import { StaffSelfPortal } from './components/StaffSelfPortal';
@@ -129,8 +128,6 @@ export function App() {
   const [biometricCredentialId, setBiometricCredentialId] = useState<string | null>(null);
   const [biometricLocked, setBiometricLocked] = useState<boolean>(false);
   const [staffSession, setStaffSession] = useState<StaffMember | null>(null);
-  const [isTestSession, setIsTestSession] = useState<boolean>(false);
-  const [testRoleChoice, setTestRoleChoice] = useState<'Telecaller' | 'Video Editor' | null>('Telecaller');
   const requestedStaffId = (() => {
     try {
       const qs = new URLSearchParams(window.location.search).get('staffId');
@@ -232,8 +229,6 @@ export function App() {
               setBiometricLocked(true);
             }
             setStaffSession(null);
-            setIsTestSession(false);
-            setTestRoleChoice(null);
             setAuthUser(user);
             setAuthError(null);
             if (user.phoneNumber) {
@@ -243,13 +238,6 @@ export function App() {
                 setBiometricCredentialId(cloudBio.credentialId);
               });
             }
-          }
-        } else if (isTestAccountPhone(user.phoneNumber)) {
-          if (!cancelled) {
-            setIsTestSession(true);
-            setStaffSession(null);
-            setAuthUser(user);
-            setAuthError(null);
           }
         } else if (db && userE164) {
           // Check ONLY official `personalPhone` or `phone` field in Firestore `staff`
@@ -302,8 +290,6 @@ export function App() {
         }
       } else {
         setStaffSession(null);
-        setIsTestSession(false);
-        setTestRoleChoice(null);
         setAuthUser(null);
       }
       if (!cancelled) setAuthChecking(false);
@@ -1450,166 +1436,6 @@ export function App() {
         </div>
         <div style={{ fontSize: 12, color: '#9CA3AF' }}>Verifying authorized session…</div>
       </div>
-    );
-  }
-
-  if (authUser && isTestSession) {
-    if (!testRoleChoice) {
-      return (
-        <div
-          style={{
-            minHeight: '100dvh',
-            width: '100%',
-            background: '#131316',
-            color: '#FFFFFF',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20,
-            boxSizing: 'border-box',
-            fontFamily: 'Plus Jakarta Sans, -apple-system, sans-serif',
-          }}
-        >
-          <div
-            style={{
-              width: '100%',
-              maxWidth: 360,
-              background: '#1A1A1D',
-              borderRadius: 28,
-              padding: '32px 24px',
-              textAlign: 'center',
-              boxShadow: '10px 10px 24px rgba(0,0,0,0.75), -5px -5px 16px rgba(255,255,255,0.04)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-            }}
-          >
-            <img
-              src="/wb-logo.png?v=2"
-              alt="WB"
-              style={{ width: 64, height: 64, borderRadius: '50%', margin: '0 auto', objectFit: 'cover' }}
-            />
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Select Test View:</h2>
-            <p style={{ margin: '-6px 0 8px', fontSize: 12, color: '#9CA3AF' }}>
-              Test Mode · +91 99891 73897 (demo data only)
-            </p>
-            <button
-              type="button"
-              onClick={() => setTestRoleChoice('Telecaller')}
-              style={{
-                width: '100%',
-                padding: '14px 16px',
-                borderRadius: 14,
-                border: 'none',
-                background: '#FFFFFF',
-                color: '#0A0A0A',
-                fontSize: 15,
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              Telecaller
-            </button>
-            <button
-              type="button"
-              onClick={() => setTestRoleChoice('Video Editor')}
-              style={{
-                width: '100%',
-                padding: '14px 16px',
-                borderRadius: 14,
-                border: '1px solid #3F3F46',
-                background: '#27272A',
-                color: '#FFFFFF',
-                fontSize: 15,
-                fontWeight: 800,
-                cursor: 'pointer',
-              }}
-            >
-              Editor
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#9CA3AF',
-                fontSize: 12,
-                textDecoration: 'underline',
-                cursor: 'pointer',
-                marginTop: 4,
-              }}
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    const demoStaff: StaffMember = {
-      id: 'WB-TEST',
-      fullName: `Test ${testRoleChoice}`,
-      nickname: 'DEMO MODE',
-      nicknamePhones: [],
-      department: 'Non-IT',
-      role: testRoleChoice,
-      joiningDate: '2027-01-02',
-      dob: '2000-01-01',
-      portraitUrl: '/wb-logo.png?v=2',
-      phone: '9989173897',
-      secondPhone: '',
-      whatsapp: '9989173897',
-      workEmail: '',
-      extraEmails: [],
-      bloodGroup: 'O+',
-      currentAddress: 'Ongole',
-      aadhaarAddress: '',
-      maritalStatus: 'Unmarried',
-      husbandName: '',
-      husbandPhone: '',
-      fatherName: '',
-      fatherPhone: '',
-      otherRelationship: '',
-      otherPhone: '',
-      aadhaarConsentGiven: false,
-      aadhaarFrontUploaded: false,
-      aadhaarBackUploaded: false,
-      phoneBrand: 'Other',
-      phoneBrandCustom: '',
-      phoneSeries: '',
-      phoneModel: '',
-      qualificationLevel: 'Other',
-      degreeStream: '',
-      specialisation: '',
-      graduationYear: '',
-      upiId: '',
-      bankName: '',
-      bankAccountNo: '',
-      bankIfsc: '',
-      bankBranch: '',
-      panNumber: '',
-      monthlyBasicPaise: 0,
-      trainingDays: 10,
-      trainingPaid: true,
-      active: true,
-      gpsConsentActive: false,
-      revision: 1,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    return (
-      <StaffSelfPortal
-        staff={demoStaff}
-        branches={state.settings.branches}
-        testMode
-        onSwitchTestRole={() =>
-          setTestRoleChoice((prev) => (prev === 'Telecaller' ? 'Video Editor' : 'Telecaller'))
-        }
-        onSignOut={handleLogout}
-        signingOut={signingOut}
-      />
     );
   }
 
