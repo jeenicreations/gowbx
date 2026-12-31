@@ -218,7 +218,7 @@ export function App() {
     showToast(`Sync failed (${label}): ${msg}`);
   };
 
-  // Real-time Firebase Firestore onSnapshot listeners for ALL app collections
+  // Real-time Firebase Firestore onSnapshot listeners — ONLY start after onAuthStateChanged confirms an authorized user
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setSyncStatus('error');
@@ -227,6 +227,13 @@ export function App() {
       );
       return;
     }
+
+    if (authChecking || !authUser || !isAuthorizedPhone(authUser.phoneNumber)) {
+      return;
+    }
+
+    setSyncStatus('connecting');
+    setSyncError(null);
 
     let firstStaffSnapshot = false;
     const onSubError = (err: Error) => {
@@ -428,7 +435,7 @@ export function App() {
     ];
 
     return () => unsubs.forEach((fn) => fn());
-  }, []);
+  }, [authUser, authChecking]);
 
   const appendAudit = (
     prev: AppState,

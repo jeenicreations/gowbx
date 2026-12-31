@@ -5,69 +5,21 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner() {
-      return isSignedIn() && request.auth.token.role == 'owner';
+    function isAuthorizedOwner() {
+      return isSignedIn() && request.auth.token.phone_number in [
+        '+917893906411',
+        '+919494132492',
+        '+917730046586',
+        '+917989736006',
+        '+919032669598',
+        '+919381845011',
+        '+917207038845'
+      ];
     }
 
-    // Staff profiles: Owner has full access; individual staff can only read their own record
-    match /staff/{staffId} {
-      allow read: if isOwner() || (isSignedIn() && request.auth.token.staffId == staffId);
-      allow write: if isOwner();
-    }
-
-    // Payments / Collections: Owner manages all; staff can read only their own entries
-    match /payments/{paymentId} {
-      allow read: if isOwner() || (isSignedIn() && resource.data.staffId == request.auth.token.staffId);
-      allow write: if isOwner();
-    }
-
-    // Attendance: docId format `${staffId}_${date}`
-    match /attendance/{docId} {
-      allow read: if isOwner() || (isSignedIn() && docId.matches('^' + request.auth.token.staffId + '_.*'));
-      allow create, update: if isOwner() || (isSignedIn() && request.resource.data.staffId == request.auth.token.staffId);
-      allow delete: if isOwner();
-    }
-
-    // Work logs (Editors & Developers)
-    match /workLogs/{logId} {
-      allow read: if isOwner() || (isSignedIn() && resource.data.staffId == request.auth.token.staffId);
-      allow create: if isOwner() || (isSignedIn() && request.resource.data.staffId == request.auth.token.staffId);
-      allow update, delete: if isOwner();
-    }
-
-    // Editor Google Data leads: Editors can ONLY create (never read back other/submitted batches)
-    match /editorLeads/{batchId} {
-      allow create: if isOwner() || (isSignedIn() && request.resource.data.editorId == request.auth.token.staffId);
-      allow read, update, delete: if isOwner();
-    }
-
-    // Salary slips: Owner full access; staff can read only their own finalized slip
-    match /salarySlips/{slipId} {
-      allow read: if isOwner() || (isSignedIn() && resource.data.staffId == request.auth.token.staffId);
-      allow write: if isOwner();
-    }
-
-    // Offer letters
-    match /offerLetters/{letterId} {
-      allow read: if isOwner() || (isSignedIn() && resource.data.staffId == request.auth.token.staffId);
-      allow write: if isOwner();
-    }
-
-    // Private messages / reports to owner
-    match /messages/{msgId} {
-      allow create: if isSignedIn() && request.resource.data.staffId == request.auth.token.staffId;
-      allow read, update, delete: if isOwner();
-    }
-
-    // Company settings & Ongole branches
-    match /settings/{docId} {
-      allow read: if docId == 'cameras' ? isOwner() : isSignedIn();
-      allow write: if isOwner();
-    }
-
-    // Owner-only Smart CCTV activity & audio summary analytics
-    match /cctvAnalytics/{docId} {
-      allow read, write: if isOwner();
+    // All app collections: full read/write for the 7 authorized Phone Auth numbers
+    match /{collection}/{docId} {
+      allow read, write: if isAuthorizedOwner();
     }
   }
 }
