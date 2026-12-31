@@ -243,6 +243,30 @@ export const MoreView: React.FC<MoreViewProps> = ({
   };
 
   // Clean Grouped More Menu (5 UI Rules)
+  const handleDownloadApk = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    const apkUrl = '/worldbuilding-latest.apk?v=latest';
+    try {
+      const res = await fetch(apkUrl, { method: 'HEAD', cache: 'no-store' });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || contentType.includes('text/html')) {
+        onToast?.(
+          'APK file not uploaded yet at public/worldbuilding-latest.apk. Add the compiled .apk binary and redeploy.'
+        );
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = apkUrl;
+      a.download = 'WorldBuilding-Mod.apk';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      onToast?.('Downloading WorldBuilding-Mod.apk…');
+    } catch {
+      onToast?.('Could not reach APK file. Please try again later.');
+    }
+  };
+
   if (section === 'menu') {
     return (
       <div className="stack">
@@ -345,7 +369,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
           </button>
           <a
             href="/worldbuilding-latest.apk?v=latest"
-            download="WorldBuilding-Latest.apk"
+            download="WorldBuilding-Mod.apk"
+            onClick={handleDownloadApk}
             className="list-row"
             style={{ textDecoration: 'none', color: 'inherit' }}
           >
@@ -1203,7 +1228,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
       <div className="list-group" style={{ marginTop: 10 }}>
         <a
           href="/worldbuilding-latest.apk?v=latest"
-          download="WorldBuilding-Latest.apk"
+          download="WorldBuilding-Mod.apk"
+          onClick={handleDownloadApk}
           className="list-row"
           style={{ textDecoration: 'none', color: 'inherit' }}
         >
