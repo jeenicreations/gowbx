@@ -2,7 +2,7 @@ import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import { getFirestore, Firestore } from 'firebase/firestore';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { getAnalytics, Analytics } from 'firebase/analytics';
-import { getAuth, Auth } from 'firebase/auth';
+import { getAuth, Auth, setPersistence, browserLocalPersistence } from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyCrMI0COhUom9A_MaJqy4AxeD_du24SXm8',
@@ -34,6 +34,11 @@ if (isFirebaseConfigured) {
   db = getFirestore(app);
   storage = getStorage(app);
   auth = getAuth(app);
+  if (typeof window !== 'undefined') {
+    setPersistence(auth, browserLocalPersistence).catch((err) => {
+      console.warn('[Firebase Auth] Failed to set browserLocalPersistence:', err);
+    });
+  }
   if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
     try {
       analytics = getAnalytics(app);

@@ -6,7 +6,7 @@ import {
   Database,
   MoreHorizontal,
   Bell,
-  LogOut,
+  Settings,
 } from 'lucide-react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
@@ -140,6 +140,37 @@ export function App() {
 
   const [pendingAction, setPendingAction] = useState<PendingDestructiveAction | null>(null);
   const [steveCmd, setSteveCmd] = useState<{ type: 'weekly-read' | 'weekly-pdf' } | null>(null);
+  const [installPromptEvent, setInstallPromptEvent] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+  } | null>(null);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(
+        e as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+        }
+      );
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (installPromptEvent) {
+      await installPromptEvent.prompt();
+      const choice = await installPromptEvent.userChoice;
+      if (choice.outcome === 'accepted') {
+        showToast('Installing World Building App…');
+      }
+      setInstallPromptEvent(null);
+      return;
+    }
+    showToast('To install: tap browser menu (⋮ or Share) → "Add to Home Screen" / "Install App".');
+  };
 
   // Verify Firebase Auth session & enforce strict 7-number allowlist on every load/change
   useEffect(() => {
@@ -1325,11 +1356,14 @@ export function App() {
             <button
               type="button"
               className="btn-topbar"
-              onClick={handleLogout}
-              aria-label="Logout"
-              title={`Logout (${authUser.phoneNumber || ''})`}
+              onClick={() => {
+                setActiveTab('more');
+                setMoreSection('settings');
+              }}
+              aria-label="Settings"
+              title="Settings, Install App & Sign Out"
             >
-              <LogOut size={14} />
+              <Settings size={15} />
             </button>
           </div>
         </div>
@@ -1596,6 +1630,8 @@ export function App() {
               setActiveTab('staff');
             }}
             onOpenLiveGps={() => setActiveTab('gps')}
+            onInstallApp={handleInstallApp}
+            onSignOut={handleLogout}
           />
         )}
       </main>

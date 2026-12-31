@@ -91,19 +91,13 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
       recaptchaRef.current = null;
     }
     const container = document.getElementById('recaptcha-container');
-    if (container) {
-      container.innerHTML = '';
-    }
+    if (container) container.innerHTML = '';
   };
 
   useEffect(() => {
     return () => clearRecaptcha();
   }, []);
 
-  /**
-   * Always create a fresh child mount node inside #recaptcha-container so retries never hit
-   * "reCAPTCHA has already been rendered in this element".
-   */
   const createRecaptchaVerifier = async (): Promise<RecaptchaVerifier> => {
     if (!auth) {
       throw new Error('auth/not-initialized: Firebase Auth is not initialized.');
@@ -121,11 +115,9 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
 
     const verifier = new RecaptchaVerifier(auth, mount, {
       size: 'invisible',
-      callback: () => {
-        // reCAPTCHA solved automatically
-      },
+      callback: () => {},
       'expired-callback': () => {
-        setError('reCAPTCHA expired. Please click Send OTP again.');
+        setError('reCAPTCHA expired. Please tap the arrow button to retry.');
         clearRecaptcha();
       },
     });
@@ -200,7 +192,7 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
     setVerifying(true);
     try {
       await confirmationRef.current.confirm(code);
-      // onAuthStateChanged in App.tsx validates the 7-number allowlist & unlocks dashboard
+      // onAuthStateChanged in App.tsx verifies allowlist & unlocks dashboard permanently
     } catch (err) {
       console.error('[Firebase Phone Auth] Verify OTP failed:', err);
       setError(formatExactFirebaseError(err));
@@ -212,13 +204,22 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
   const activeError = error || externalError;
   const displayNormalized = normalizeToIndianE164(phoneInput);
 
+  // Dark monochrome neumorphic design tokens
+  const surface = '#1A1A1D';
+  const raisedShadow =
+    '10px 10px 24px rgba(0, 0, 0, 0.78), -6px -6px 18px rgba(255, 255, 255, 0.04)';
+  const insetShadow =
+    'inset 6px 6px 14px rgba(0, 0, 0, 0.85), inset -4px -4px 10px rgba(255, 255, 255, 0.04)';
+  const btnRaisedShadow =
+    '7px 7px 16px rgba(0, 0, 0, 0.82), -5px -5px 12px rgba(255, 255, 255, 0.05)';
+
   return (
     <div
       style={{
         minHeight: '100dvh',
         width: '100%',
-        background: '#000000',
-        color: '#FFFFFF',
+        background: '#131316',
+        color: '#F5F5F7',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -241,59 +242,102 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
       <div
         style={{
           width: '100%',
-          maxWidth: 380,
-          background: '#0D0D0F',
-          border: '1px solid #262629',
-          borderRadius: 24,
-          padding: '28px 22px',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.75)',
+          maxWidth: 372,
+          background: surface,
+          borderRadius: 34,
+          padding: '38px 26px 32px',
+          boxShadow: raisedShadow,
+          border: '1px solid rgba(255, 255, 255, 0.03)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
         }}
       >
-        {/* Brand Header */}
-        <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <img
-            src="/wb-logo.png?v=2"
-            alt="WORLD BUILDING"
-            style={{
-              width: 68,
-              height: 68,
-              margin: '0 auto 14px',
-              borderRadius: '50%',
-              objectFit: 'cover',
-              display: 'block',
-              border: '1px solid #2E2E32',
-              background: '#1C1C1C',
-            }}
-          />
+        {/* Raised / Embossed Circular Neumorphic Ring with WB LOGO */}
+        <div
+          style={{
+            width: 108,
+            height: 108,
+            borderRadius: '50%',
+            background: surface,
+            boxShadow: raisedShadow,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 24,
+            padding: 10,
+            boxSizing: 'border-box',
+          }}
+        >
           <div
             style={{
-              fontSize: 18,
-              fontWeight: 900,
-              letterSpacing: '0.18em',
-              color: '#FFFFFF',
-              marginBottom: 6,
+              width: '100%',
+              height: '100%',
+              borderRadius: '50%',
+              boxShadow: insetShadow,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+              background: '#1C1C1F',
+              padding: 4,
+              boxSizing: 'border-box',
             }}
           >
-            WORLDBUILDING
-          </div>
-          <div style={{ fontSize: 12, color: '#9CA3AF', letterSpacing: '0.02em' }}>
-            Authorized Access Only · Phone OTP
+            <img
+              src="/wb-logo.png?v=2"
+              alt="WORLD BUILDING"
+              style={{
+                width: '100%',
+                height: '100%',
+                borderRadius: '50%',
+                objectFit: 'cover',
+                display: 'block',
+              }}
+            />
           </div>
         </div>
+
+        {/* Headings */}
+        <h1
+          style={{
+            margin: '0 0 6px',
+            fontSize: 23,
+            fontWeight: 800,
+            letterSpacing: '-0.02em',
+            color: '#FFFFFF',
+            textAlign: 'center',
+          }}
+        >
+          Welcome back
+        </h1>
+        <p
+          style={{
+            margin: '0 0 26px',
+            fontSize: 13,
+            color: '#9CA3AF',
+            textAlign: 'center',
+            letterSpacing: '0.01em',
+          }}
+        >
+          Sign in to World Building
+        </p>
 
         {/* Exact Error Display (Red Text) */}
         {activeError && (
           <div
             role="alert"
             style={{
+              width: '100%',
+              boxSizing: 'border-box',
               display: 'flex',
               alignItems: 'flex-start',
               gap: 8,
-              padding: '10px 12px',
-              marginBottom: 16,
-              borderRadius: 12,
-              background: 'rgba(239, 68, 68, 0.14)',
-              border: '1px solid rgba(239, 68, 68, 0.45)',
+              padding: '10px 14px',
+              marginBottom: 18,
+              borderRadius: 16,
+              background: 'rgba(239, 68, 68, 0.12)',
+              border: '1px solid rgba(239, 68, 68, 0.38)',
               color: '#F87171',
               fontSize: 12,
               fontWeight: 600,
@@ -310,12 +354,14 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
         {statusMsg && !activeError && (
           <div
             style={{
-              padding: '9px 12px',
-              marginBottom: 16,
-              borderRadius: 12,
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: '1px solid #2E2E32',
-              color: '#E5E7EB',
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '9px 14px',
+              marginBottom: 18,
+              borderRadius: 16,
+              background: '#161618',
+              boxShadow: insetShadow,
+              color: '#D1D5DB',
               fontSize: 12,
               textAlign: 'center',
             }}
@@ -325,36 +371,37 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
         )}
 
         {step === 'phone' ? (
-          <form onSubmit={handleSendOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <label
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                letterSpacing: '0.1em',
-                color: '#9CA3AF',
-                textTransform: 'uppercase',
-              }}
-            >
-              Mobile Number
-            </label>
+          <form
+            onSubmit={handleSendOtp}
+            style={{
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 18,
+            }}
+          >
+            {/* Dark Recessed Mobile Number Input */}
             <div
               style={{
+                width: '100%',
+                boxSizing: 'border-box',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 10,
                 background: '#161618',
-                border: '1px solid #2E2E32',
-                borderRadius: 14,
-                padding: '4px 12px',
+                boxShadow: insetShadow,
+                borderRadius: 999,
+                padding: '6px 18px',
               }}
             >
               <span
                 style={{
                   fontSize: 14,
                   fontWeight: 700,
-                  color: '#D1D5DB',
-                  borderRight: '1px solid #2E2E32',
-                  paddingRight: 10,
+                  color: '#E5E7EB',
+                  borderRight: '1px solid rgba(255, 255, 255, 0.12)',
+                  paddingRight: 12,
                   userSelect: 'none',
                 }}
               >
@@ -364,7 +411,7 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel"
-                placeholder="Enter 10-digit number"
+                placeholder="Enter your mobile number"
                 value={phoneInput}
                 onChange={(e) => {
                   setPhoneInput(e.target.value);
@@ -377,10 +424,10 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                   border: 'none',
                   outline: 'none',
                   color: '#FFFFFF',
-                  fontSize: 16,
+                  fontSize: 15,
                   fontWeight: 600,
-                  letterSpacing: '0.06em',
-                  padding: '12px 2px',
+                  letterSpacing: '0.04em',
+                  padding: '12px 0',
                   width: '100%',
                 }}
                 maxLength={16}
@@ -388,61 +435,68 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
             </div>
 
             {phoneInput.trim().length > 0 && (
-              <div style={{ fontSize: 11, color: '#6B7280', marginTop: -8 }}>
-                Formatted: <span style={{ color: '#D1D5DB' }}>{displayNormalized}</span>
+              <div style={{ fontSize: 11, color: '#71717A', marginTop: -10 }}>
+                {displayNormalized}
               </div>
             )}
 
+            {/* Raised Circular Arrow Submit Button */}
             <button
               type="submit"
               disabled={sending}
+              aria-label="Send OTP"
+              title={sending ? 'Sending OTP...' : 'Send OTP'}
               style={{
                 marginTop: 6,
-                width: '100%',
-                padding: '14px 16px',
-                borderRadius: 14,
-                border: 'none',
-                background: '#FFFFFF',
-                color: '#000000',
-                fontSize: 14,
-                fontWeight: 800,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
+                width: 64,
+                height: 64,
+                borderRadius: '50%',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: surface,
+                boxShadow: btnRaisedShadow,
+                color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 8,
                 cursor: sending ? 'wait' : 'pointer',
-                opacity: sending ? 0.8 : 1,
+                opacity: sending ? 0.78 : 1,
               }}
             >
               {sending ? (
-                <>
-                  <Loader2 size={16} className="wb-otp-spinner" />
-                  Sending OTP...
-                </>
+                <Loader2 size={24} className="wb-otp-spinner" />
               ) : (
-                <>
-                  Send OTP
-                  <ArrowRight size={16} />
-                </>
+                <ArrowRight size={24} strokeWidth={2.2} />
               )}
             </button>
+
+            <div style={{ fontSize: 11, color: '#71717A', marginTop: -6 }}>
+              {sending ? 'Sending OTP...' : 'Tap arrow to receive 6-digit OTP'}
+            </div>
           </form>
         ) : (
-          <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: '0.1em',
-                  color: '#9CA3AF',
-                  textTransform: 'uppercase',
-                }}
-              >
-                Enter 6-Digit OTP
-              </label>
+          <form
+            onSubmit={handleVerifyOtp}
+            style={{
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 16,
+            }}
+          >
+            <div
+              style={{
+                width: '100%',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: 12,
+                color: '#9CA3AF',
+              }}
+            >
+              <span>
+                Code sent to <strong style={{ color: '#FFFFFF' }}>{displayNormalized}</strong>
+              </span>
               <button
                 type="button"
                 onClick={() => {
@@ -456,19 +510,15 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#D1D5DB',
+                  color: '#E5E7EB',
                   fontSize: 11,
                   textDecoration: 'underline',
                   cursor: 'pointer',
                   padding: 0,
                 }}
               >
-                Change number
+                Change
               </button>
-            </div>
-
-            <div style={{ fontSize: 12, color: '#9CA3AF', marginTop: -8 }}>
-              Sent to <strong style={{ color: '#FFFFFF' }}>{displayNormalized}</strong>
             </div>
 
             <input
@@ -486,11 +536,12 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
                 width: '100%',
                 boxSizing: 'border-box',
                 background: '#161618',
-                border: '1px solid #2E2E32',
-                borderRadius: 14,
-                padding: '14px 16px',
+                boxShadow: insetShadow,
+                border: 'none',
+                borderRadius: 999,
+                padding: '15px 18px',
                 color: '#FFFFFF',
-                fontSize: 24,
+                fontSize: 22,
                 fontWeight: 800,
                 letterSpacing: '0.45em',
                 textAlign: 'center',
@@ -501,33 +552,27 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
             <button
               type="submit"
               disabled={verifying || otpInput.length !== 6}
+              aria-label="Verify OTP"
               style={{
                 marginTop: 4,
-                width: '100%',
-                padding: '14px 16px',
-                borderRadius: 14,
-                border: 'none',
+                width: 64,
+                height: 64,
+                borderRadius: '50%',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
                 background: '#FFFFFF',
-                color: '#000000',
-                fontSize: 14,
-                fontWeight: 800,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
+                boxShadow: btnRaisedShadow,
+                color: '#0A0A0A',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 8,
                 cursor: verifying ? 'wait' : 'pointer',
-                opacity: verifying || otpInput.length !== 6 ? 0.55 : 1,
+                opacity: verifying || otpInput.length !== 6 ? 0.5 : 1,
               }}
             >
               {verifying ? (
-                <>
-                  <Loader2 size={16} className="wb-otp-spinner" />
-                  Verifying...
-                </>
+                <Loader2 size={24} className="wb-otp-spinner" />
               ) : (
-                'Verify & Login'
+                <ArrowRight size={24} strokeWidth={2.5} />
               )}
             </button>
 
@@ -536,12 +581,12 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
               disabled={resendTimer > 0 || sending}
               onClick={() => handleSendOtp()}
               style={{
-                width: '100%',
-                padding: '11px 14px',
-                borderRadius: 12,
-                border: '1px solid #2E2E32',
-                background: 'transparent',
-                color: resendTimer > 0 ? '#6B7280' : '#FFFFFF',
+                padding: '10px 18px',
+                borderRadius: 999,
+                border: 'none',
+                background: surface,
+                boxShadow: btnRaisedShadow,
+                color: resendTimer > 0 ? '#6B7280' : '#E5E7EB',
                 fontSize: 12,
                 fontWeight: 600,
                 display: 'flex',
@@ -567,19 +612,19 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
         )}
 
         {/* Dedicated reCAPTCHA mount container */}
-        <div id="recaptcha-container" ref={recaptchaHostRef} style={{ marginTop: 10 }} />
+        <div id="recaptcha-container" ref={recaptchaHostRef} style={{ marginTop: 8 }} />
 
         <div
           style={{
-            marginTop: 18,
+            marginTop: 22,
             textAlign: 'center',
             fontSize: 10,
-            color: '#6B7280',
-            letterSpacing: '0.08em',
+            color: '#52525B',
+            letterSpacing: '0.1em',
             textTransform: 'uppercase',
           }}
         >
-          Strict Allowlist Security · GST 37HFOPD7870B1Z6
+          WORLD BUILDING · AUTHORIZED ACCESS
         </div>
       </div>
     </div>

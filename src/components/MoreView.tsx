@@ -64,6 +64,8 @@ interface MoreViewProps {
   onResetPreviewData: () => void;
   onOpenStaffProfile: (staffId: string) => void;
   onOpenLiveGps?: () => void;
+  onInstallApp?: () => void;
+  onSignOut?: () => void;
 }
 
 const ToggleSwitch: React.FC<{ on: boolean; onToggle: () => void; label: string }> = ({
@@ -102,6 +104,8 @@ export const MoreView: React.FC<MoreViewProps> = ({
   onResetPreviewData,
   onOpenStaffProfile,
   onOpenLiveGps,
+  onInstallApp,
+  onSignOut,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [editorInfoId, setEditorInfoId] = useState<string | null>(null);
@@ -966,6 +970,33 @@ export const MoreView: React.FC<MoreViewProps> = ({
             <ChevronRight size={18} />
           </span>
         </button>
+      </div>
+
+      <div className="section-label">APP &amp; ACCOUNT</div>
+      <div className="list-group">
+        {onInstallApp && (
+          <button type="button" className="list-row" onClick={onInstallApp}>
+            <span className="list-row-left">
+              <Download size={20} strokeWidth={1.75} />
+              <span style={{ fontWeight: 700 }}>Download Mod APK / Install App</span>
+            </span>
+            <span className="list-row-right">
+              <span>Install</span>
+              <ChevronRight size={18} />
+            </span>
+          </button>
+        )}
+        {onSignOut && (
+          <button type="button" className="list-row list-row-danger" onClick={onSignOut}>
+            <span className="list-row-left">
+              <LogOut size={20} strokeWidth={1.75} />
+              <span style={{ fontWeight: 700 }}>Sign Out</span>
+            </span>
+            <span className="list-row-right">
+              <ChevronRight size={18} />
+            </span>
+          </button>
+        )}
       </div>
 
       <div className="section-label danger" style={{ marginTop: 10 }}>DANGER ZONE</div>
