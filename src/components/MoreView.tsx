@@ -66,6 +66,7 @@ interface MoreViewProps {
   onOpenLiveGps?: () => void;
   onInstallApp?: () => void;
   onSignOut?: () => void;
+  signingOut?: boolean;
   loggedInPhone?: string | null;
 }
 
@@ -107,6 +108,7 @@ export const MoreView: React.FC<MoreViewProps> = ({
   onOpenLiveGps,
   onInstallApp,
   onSignOut,
+  signingOut,
   loggedInPhone,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -867,13 +869,21 @@ export const MoreView: React.FC<MoreViewProps> = ({
             </button>
           )}
           {onSignOut && (
-            <button type="button" className="list-row list-row-danger" onClick={onSignOut}>
+            <button
+              type="button"
+              className="list-row list-row-danger"
+              disabled={signingOut}
+              style={{ opacity: signingOut ? 0.65 : 1, cursor: signingOut ? 'wait' : 'pointer' }}
+              onClick={onSignOut}
+            >
               <span className="list-row-left">
                 <LogOut size={20} strokeWidth={1.75} />
-                <span style={{ fontWeight: 700 }}>Sign Out / Logout</span>
+                <span style={{ fontWeight: 700 }}>
+                  {signingOut ? 'Signing out...' : 'Sign Out / Logout'}
+                </span>
               </span>
               <span className="list-row-right">
-                <ChevronRight size={18} />
+                {!signingOut && <ChevronRight size={18} />}
               </span>
             </button>
           )}

@@ -111,6 +111,7 @@ export function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authChecking, setAuthChecking] = useState<boolean>(Boolean(auth));
   const [authError, setAuthError] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState<boolean>(false);
 
   const [state, setState] = useState<AppState>(() => createEmptyState());
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'synced' | 'error'>(
@@ -1213,13 +1214,34 @@ export function App() {
   }
 
   const handleLogout = async () => {
-    if (!auth) return;
+    if (signingOut) return;
+    setSigningOut(true);
     try {
-      await signOut(auth);
-      setAuthUser(null);
-      showToast('Logged out');
+      if (auth) {
+        await Promise.race([
+          signOut(auth),
+          new Promise((_, reject) =>
+            window.setTimeout(() => reject(new Error('DB_TIMEOUT')), 2500)
+          ),
+        ]);
+      }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Logout failed');
+      console.warn('[Auth] Sign out warning (forcing local clear):', err);
+    } finally {
+      try {
+        localStorage.clear();
+      } catch {
+        // ignore storage errors
+      }
+      try {
+        sessionStorage.clear();
+      } catch {
+        // ignore storage errors
+      }
+      setAuthUser(null);
+      setAuthError(null);
+      setSyncError(null);
+      setSigningOut(false);
     }
   };
 
@@ -1639,6 +1661,7 @@ export function App() {
             onOpenLiveGps={() => setActiveTab('gps')}
             onInstallApp={handleInstallApp}
             onSignOut={handleLogout}
+            signingOut={signingOut}
             loggedInPhone={authUser.phoneNumber}
           />
         )}
