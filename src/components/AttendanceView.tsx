@@ -10,7 +10,9 @@ import {
   Cake,
   Send,
   MessageCircle,
+  Fingerprint,
 } from 'lucide-react';
+import { verifyBiometric } from '../lib/biometric';
 import { AppState, Department, StaffMember, StaffMessage } from '../types';
 import {
   checkGeofence,
@@ -33,7 +35,8 @@ interface AttendanceViewProps {
     lat: number,
     lng: number,
     accuracyM: number,
-    capturedPhotoUrl?: string
+    capturedPhotoUrl?: string,
+    method?: 'face' | 'biometric'
   ) => { ok: boolean; message: string };
   onSubmitExceptionReason: (staffId: string, date: string, reason: string) => void;
   onOwnerOverrideAttendance: (
@@ -65,6 +68,76 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
   const [scanDone, setScanDone] = useState(false);
   const [scanStatusMsg, setScanStatusMsg] = useState('');
+  const [bioChecking, setBioChecking] = useState(false);
+
+  const handleBiometricCheckIn = async (targetStaff: StaffMember) => {
+    if (bioChecking) return;
+    setBioChecking(true);
+    setScanDone(false);
+    setScanStatusMsg('Checking Ongole Branch GPS radius…');
+
+    if (!navigator.geolocation) {
+      setScanStatusMsg('GPS is not supported on this device.');
+      setBioChecking(false);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const accuracyM = pos.coords.accuracy;
+        const geo = checkGeofence(lat, lng, state.settings.branches);
+        if (!geo || !geo.inside) {
+          const dist = geo ? Math.round(geo.distanceMeters) : 0;
+          const nearestName = geo?.nearest.name || 'office branch';
+          setScanStatusMsg(
+            `Outside office geofence (${dist} m from ${nearestName}). Move inside Ongole Branch 1 or Branch 2 radius.`
+          );
+          setBioChecking(false);
+          return;
+        }
+
+        setScanStatusMsg('GPS verified! Confirming Fingerprint / Face…');
+        try {
+          const verified = await verifyBiometric();
+          if (!verified) {
+            setScanStatusMsg('Biometric verification failed. Attendance not marked.');
+            return;
+          }
+          const res = onRecordPunch(
+            targetStaff.id,
+            selectedDate,
+            geo.nearest.id,
+            lat,
+            lng,
+            accuracyM,
+            undefined,
+            'biometric'
+          );
+          setScanDone(res.ok);
+          setScanStatusMsg(
+            res.ok ? `Biometric Check-In Done (${geo.nearest.name})` : res.message
+          );
+        } catch (err) {
+          setScanStatusMsg(
+            err instanceof Error
+              ? err.message
+              : 'Biometric sensor not available on this device — use OTP login instead.'
+          );
+        } finally {
+          setBioChecking(false);
+        }
+      },
+      (err) => {
+        setScanStatusMsg(
+          `GPS required (${err.message}). Enable location inside Ongole Branch 1 or Branch 2.`
+        );
+        setBioChecking(false);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
+  };
   const [gpsPreviewBranchId, setGpsPreviewBranchId] = useState(
     state.settings.branches[0]?.id || 'ongole-branch-1'
   );
@@ -367,6 +440,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               }}
             >
               <Camera size={15} /> Scan Next Employee
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={bioChecking}
+              onClick={() => {
+                const target = state.staff.find((s) => s.id === kioskStaffId);
+                if (target) handleBiometricCheckIn(target);
+              }}
+            >
+              <Fingerprint size={15} /> {bioChecking ? 'Verifying…' : 'Biometric Check-In'}
             </button>
           </div>
         </div>

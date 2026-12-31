@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Database,
   UserMinus,
@@ -27,7 +27,13 @@ import {
   LogOut,
   MapPin,
   Video,
+  Fingerprint,
 } from 'lucide-react';
+import {
+  isBiometricAvailable,
+  registerBiometric,
+  saveBiometricPref,
+} from '../lib/biometric';
 import { CctvMonitorView } from './CctvMonitorView';
 import {
   AppState,
@@ -68,6 +74,9 @@ interface MoreViewProps {
   onSignOut?: () => void;
   signingOut?: boolean;
   loggedInPhone?: string | null;
+  biometricEnabled?: boolean;
+  biometricCredentialId?: string | null;
+  onChangeBiometric?: (enabled: boolean, credentialId: string | null) => void;
 }
 
 const ToggleSwitch: React.FC<{ on: boolean; onToggle: () => void; label: string }> = ({
@@ -110,7 +119,51 @@ export const MoreView: React.FC<MoreViewProps> = ({
   onSignOut,
   signingOut,
   loggedInPhone,
+  biometricEnabled = false,
+  biometricCredentialId = null,
+  onChangeBiometric,
 }) => {
+  const [bioAvailable, setBioAvailable] = useState<boolean>(true);
+  const [bioBusy, setBioBusy] = useState<boolean>(false);
+  const [bioStatus, setBioStatus] = useState<string>('');
+
+  useEffect(() => {
+    isBiometricAvailable().then(setBioAvailable);
+  }, []);
+
+  const handleToggleBiometric = async () => {
+    if (!bioAvailable || bioBusy) return;
+    setBioStatus('');
+    if (biometricEnabled) {
+      try {
+        await saveBiometricPref(loggedInPhone, {
+          biometricEnabled: false,
+          credentialId: biometricCredentialId,
+        });
+        onChangeBiometric?.(false, biometricCredentialId);
+        setBioStatus('Biometric Unlock disabled.');
+      } catch (err) {
+        setBioStatus(err instanceof Error ? err.message : 'Failed to disable biometric.');
+      }
+      return;
+    }
+    setBioBusy(true);
+    try {
+      const credId = await registerBiometric(loggedInPhone || 'world-building-owner');
+      await saveBiometricPref(loggedInPhone, {
+        biometricEnabled: true,
+        credentialId: credId,
+      });
+      onChangeBiometric?.(true, credId);
+      setBioStatus('Fingerprint / Face Unlock registered and enabled.');
+    } catch (err) {
+      setBioStatus(
+        err instanceof Error ? err.message : 'Could not enable biometric unlock.'
+      );
+    } finally {
+      setBioBusy(false);
+    }
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [editorInfoId, setEditorInfoId] = useState<string | null>(null);
   const [resignIdInput, setResignIdInput] = useState('');
@@ -940,6 +993,35 @@ export const MoreView: React.FC<MoreViewProps> = ({
               label="Toggle dark mode"
             />
           </span>
+        </div>
+        <div className="list-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <span className="list-row-left">
+            <Fingerprint size={20} strokeWidth={1.75} />
+            <span>Biometric Unlock (Fingerprint / Face)</span>
+          </span>
+          <span className="list-row-right" style={{ opacity: !bioAvailable || bioBusy ? 0.5 : 1 }}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={biometricEnabled}
+              aria-label="Toggle Biometric Unlock"
+              disabled={!bioAvailable || bioBusy}
+              className={`toggle-switch ${biometricEnabled ? 'on' : ''}`}
+              onClick={handleToggleBiometric}
+            >
+              <span className="toggle-thumb" />
+            </button>
+          </span>
+          {!bioAvailable && (
+            <div style={{ width: '100%', fontSize: 11, color: '#DC2626', marginTop: 2 }}>
+              Biometric sensor not available on this device — use OTP login instead.
+            </div>
+          )}
+          {bioAvailable && bioStatus && (
+            <div style={{ width: '100%', fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+              {bioStatus}
+            </div>
+          )}
         </div>
         <div className="list-row">
           <span className="list-row-left">

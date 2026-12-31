@@ -57,6 +57,8 @@ import {
   OtpLoginScreen,
   isAuthorizedPhone,
 } from './components/OtpLoginScreen';
+import { BiometricUnlockScreen } from './components/BiometricUnlockScreen';
+import { fetchCloudBiometricPref, getLocalBiometricPref } from './lib/biometric';
 import {
   COLLECTIONS,
   deleteCloudDoc,
@@ -115,6 +117,9 @@ export function App() {
   const [authChecking, setAuthChecking] = useState<boolean>(Boolean(auth));
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState<boolean>(false);
+  const [biometricEnabled, setBiometricEnabled] = useState<boolean>(false);
+  const [biometricCredentialId, setBiometricCredentialId] = useState<string | null>(null);
+  const [biometricLocked, setBiometricLocked] = useState<boolean>(false);
 
   const [state, setState] = useState<AppState>(() => createEmptyState());
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'synced' | 'error'>(
@@ -200,8 +205,21 @@ export function App() {
             console.warn('[Auth] getIdToken refresh warning:', err);
           }
           if (!cancelled) {
+            const localBio = getLocalBiometricPref(user.phoneNumber);
+            setBiometricEnabled(localBio.biometricEnabled);
+            setBiometricCredentialId(localBio.credentialId);
+            if (localBio.biometricEnabled) {
+              setBiometricLocked(true);
+            }
             setAuthUser(user);
             setAuthError(null);
+            if (user.phoneNumber) {
+              fetchCloudBiometricPref(user.phoneNumber).then((cloudBio) => {
+                if (cancelled) return;
+                setBiometricEnabled(cloudBio.biometricEnabled);
+                setBiometricCredentialId(cloudBio.credentialId);
+              });
+            }
           }
         } else {
           // Immediately sign out any unauthorized phone number
@@ -873,7 +891,8 @@ export function App() {
     lat: number,
     lng: number,
     accuracyM: number,
-    capturedPhotoUrl?: string
+    capturedPhotoUrl?: string,
+    method: 'face' | 'biometric' = 'face'
   ): { ok: boolean; message: string } => {
     const existing = state.attendance.find(
       (a) => !a.deletedAt && a.staffId === staffId && a.date === date
@@ -897,6 +916,7 @@ export function App() {
         capturedPhotoUrl,
         status: 'Checked in',
         verifiedBiometric: true,
+        method,
         revision: 1,
       };
       setState((prev) => ({
@@ -928,6 +948,7 @@ export function App() {
       capturedPhotoUrl: capturedPhotoUrl || existing.capturedPhotoUrl,
       durationMinutes: durationMin,
       status,
+      method,
       revision: existing.revision + 1,
     };
 
@@ -1347,6 +1368,17 @@ export function App() {
     );
   }
 
+  if (biometricEnabled && biometricLocked) {
+    return (
+      <BiometricUnlockScreen
+        credentialId={biometricCredentialId}
+        phoneNumber={authUser.phoneNumber}
+        onUnlocked={() => setBiometricLocked(false)}
+        onFallbackOtp={handleLogout}
+      />
+    );
+  }
+
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'home', label: 'Home', icon: <Home size={18} /> },
     { id: 'staff', label: 'Staff', icon: <Users size={18} /> },
@@ -1739,6 +1771,13 @@ export function App() {
             onSignOut={handleLogout}
             signingOut={signingOut}
             loggedInPhone={authUser.phoneNumber}
+            biometricEnabled={biometricEnabled}
+            biometricCredentialId={biometricCredentialId}
+            onChangeBiometric={(enabled, credId) => {
+              setBiometricEnabled(enabled);
+              setBiometricCredentialId(credId);
+              if (!enabled) setBiometricLocked(false);
+            }}
           />
         )}
       </main>
