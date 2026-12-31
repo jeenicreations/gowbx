@@ -379,7 +379,8 @@ export function subscribeCollection<T>(
     },
     (err) => {
       console.error(`[Firestore] Error subscribing to "${collectionName}":`, err);
-      onError?.(err);
+      const tagged = new Error(`[${collectionName}] ${err.message}`);
+      onError?.(tagged);
     }
   );
 }

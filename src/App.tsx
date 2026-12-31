@@ -176,29 +176,51 @@ export function App() {
     showToast('To install: tap browser menu (⋮ or Share) → "Add to Home Screen" / "Install App".');
   };
 
-  // Verify Firebase Auth session & enforce strict 7-number allowlist on every load/change
+  // Verify Firebase Auth session, await fresh ID token, and enforce strict 7-number allowlist
   useEffect(() => {
     if (!auth) {
       setAuthChecking(false);
       return;
     }
-    const unsub = onAuthStateChanged(auth, (user) => {
+    let cancelled = false;
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (cancelled) return;
       if (user) {
         if (isAuthorizedPhone(user.phoneNumber)) {
-          setAuthUser(user);
-          setAuthError(null);
+          try {
+            const token = await user.getIdToken(true);
+            const idResult = await user.getIdTokenResult();
+            console.info('[Auth] Verified user:', {
+              uid: user.uid,
+              phoneNumber: user.phoneNumber,
+              tokenPhoneClaim: idResult.claims.phone_number,
+              hasToken: Boolean(token),
+            });
+          } catch (err) {
+            console.warn('[Auth] getIdToken refresh warning:', err);
+          }
+          if (!cancelled) {
+            setAuthUser(user);
+            setAuthError(null);
+          }
         } else {
           // Immediately sign out any unauthorized phone number
+          console.warn('[Auth] Unauthorized phoneNumber blocked:', user.phoneNumber);
           signOut(auth!).catch(() => {});
-          setAuthUser(null);
-          setAuthError(ACCESS_DENIED_MESSAGE);
+          if (!cancelled) {
+            setAuthUser(null);
+            setAuthError(ACCESS_DENIED_MESSAGE);
+          }
         }
       } else {
         setAuthUser(null);
       }
-      setAuthChecking(false);
+      if (!cancelled) setAuthChecking(false);
     });
-    return () => unsub();
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -222,9 +244,9 @@ export function App() {
     showToast(`Sync failed (${label}): ${msg}`);
   };
 
-  // Real-time Firebase Firestore onSnapshot listeners — ONLY start after onAuthStateChanged confirms an authorized user
+  // Real-time Firebase Firestore onSnapshot listeners — strictly inside onAuthStateChanged after getIdToken()
   useEffect(() => {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || !auth) {
       setSyncStatus('error');
       setSyncError(
         'Firebase is not configured. Add VITE_FIREBASE_* variables in .env.local or Vercel Environment Variables.'
@@ -232,22 +254,46 @@ export function App() {
       return;
     }
 
-    if (authChecking || !authUser || !isAuthorizedPhone(authUser.phoneNumber)) {
-      return;
-    }
+    let activeUnsubs: Array<() => void> = [];
+    let cancelled = false;
 
-    setSyncStatus('connecting');
-    setSyncError(null);
-
-    let firstStaffSnapshot = false;
-    const onSubError = (err: Error) => {
-      setSyncStatus('error');
-      setSyncError(
-        `Cloud sync error: ${err.message}. Check your internet connection and Firestore security rules.`
-      );
+    const cleanupListeners = () => {
+      activeUnsubs.forEach((fn) => fn());
+      activeUnsubs = [];
     };
 
-    const unsubs = [
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      cleanupListeners();
+      if (cancelled || !user || !isAuthorizedPhone(user.phoneNumber)) {
+        return;
+      }
+
+      setSyncStatus('connecting');
+      setSyncError(null);
+
+      try {
+        await user.getIdToken();
+      } catch (err) {
+        if (!cancelled) {
+          setSyncStatus('error');
+          setSyncError(
+            `Auth token error: ${err instanceof Error ? err.message : 'Could not verify ID token.'}`
+          );
+        }
+        return;
+      }
+
+      if (cancelled) return;
+
+      let firstStaffSnapshot = false;
+      const onSubError = (err: Error) => {
+        setSyncStatus('error');
+        setSyncError(
+          `Cloud sync error: ${err.message}. Check your internet connection and Firestore security rules.`
+        );
+      };
+
+      activeUnsubs = [
       subscribeCollection<StaffMember>(
         COLLECTIONS.staff,
         (rows) => {
@@ -452,9 +498,14 @@ export function App() {
         onSubError
       ),
     ];
+    });
 
-    return () => unsubs.forEach((fn) => fn());
-  }, [authUser, authChecking]);
+    return () => {
+      cancelled = true;
+      cleanupListeners();
+      unsubAuth();
+    };
+  }, []);
 
   const appendAudit = (
     prev: AppState,
