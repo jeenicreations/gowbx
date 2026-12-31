@@ -84,7 +84,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
         const q = search.trim().toLowerCase();
         const alt = q.startsWith('vb') ? 'wb' + q.slice(2) : q;
         const device = `${s.phoneBrand} ${s.phoneSeries} ${s.phoneModel}`.toLowerCase();
-        const phones = [s.phone, s.secondPhone, ...(s.nicknamePhones || [])].join(' ').toLowerCase();
+        const phones = [s.phone, ...(s.nicknamePhones || [])].join(' ').toLowerCase();
         return (
           s.id.toLowerCase().includes(q) ||
           s.id.toLowerCase().includes(alt) ||
@@ -312,8 +312,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
             <div className="form-grid form-grid-2">
               <div><strong>Joining Date:</strong> {formatDateDisplay(selectedStaff.joiningDate)}</div>
               <div><strong>Date of Birth:</strong> {formatDateDisplay(selectedStaff.dob)}</div>
-              <div><strong>Phone:</strong> {selectedStaff.phone || '—'}</div>
-              <div><strong>Second Phone:</strong> {selectedStaff.secondPhone || '—'}</div>
+              <div><strong>Employee Personal Number:</strong> {selectedStaff.phone || '—'}</div>
               {selectedStaff.nicknamePhones?.length > 0 && (
                 <div><strong>Nickname Phone(s):</strong> {selectedStaff.nicknamePhones.join(', ')}</div>
               )}

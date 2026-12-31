@@ -21,7 +21,7 @@ export const ALLOWED_AUTH_PHONES: ReadonlySet<string> = new Set([
 export const ACCESS_DENIED_MESSAGE =
   'Access Denied: This number is not authorized to log in.';
 export const STAFF_NOT_FOUND_MESSAGE =
-  'Number not registered in Staff Personal Data. Contact Admin.';
+  'This number is not registered as an Employee Personal Number. Please contact Admin.';
 
 /** Strictly normalize any Indian phone input to +91XXXXXXXXXX (no spaces, dashes, or duplicate +91). */
 export function normalizeToIndianE164(raw: string): string {
@@ -36,17 +36,23 @@ export function normalizeToIndianE164(raw: string): string {
   return digits ? `+${digits}` : '';
 }
 
-/** Strict check against ONLY the official `personalPhone` or `phone` field (never nickname/alternate phones). */
+/** Strict check against ONLY `employeePersonalNumber`, `personalPhone`, or `phone` (never nickname/alternate phones). */
 export async function isRegisteredStaffPersonalPhone(normalizedE164: string): Promise<boolean> {
   if (!db) return false;
   try {
     const snap = await getDocs(collection(db, 'staff'));
     return snap.docs.some((d) => {
-      const data = d.data() as { phone?: string; personalPhone?: string; active?: boolean };
+      const data = d.data() as {
+        phone?: string;
+        personalPhone?: string;
+        employeePersonalNumber?: string;
+        active?: boolean;
+      };
       if (data.active === false) return false;
+      const p0 = data.employeePersonalNumber ? normalizeToIndianE164(data.employeePersonalNumber) : '';
       const p1 = data.personalPhone ? normalizeToIndianE164(data.personalPhone) : '';
       const p2 = data.phone ? normalizeToIndianE164(data.phone) : '';
-      return p1 === normalizedE164 || p2 === normalizedE164;
+      return p0 === normalizedE164 || p1 === normalizedE164 || p2 === normalizedE164;
     });
   } catch (err) {
     console.warn('[Auth] Could not pre-check staff personal phone:', err);

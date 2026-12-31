@@ -245,13 +245,22 @@ export function App() {
             await user.getIdToken();
             const snap = await getDocs(collection(db, 'staff'));
             const match = snap.docs
-              .map((d) => ({ id: d.id, ...(d.data() as object) }) as StaffMember & { personalPhone?: string })
+              .map(
+                (d) =>
+                  ({ id: d.id, ...(d.data() as object) }) as StaffMember & {
+                    personalPhone?: string;
+                    employeePersonalNumber?: string;
+                  }
+              )
               .find((s) => {
                 if (s.active === false) return false;
                 if (requestedStaffId && s.id.toUpperCase() !== requestedStaffId) return false;
+                const p0 = s.employeePersonalNumber
+                  ? normalizeToIndianE164(s.employeePersonalNumber)
+                  : '';
                 const p1 = s.personalPhone ? normalizeToIndianE164(s.personalPhone) : '';
                 const p2 = s.phone ? normalizeToIndianE164(s.phone) : '';
-                return p1 === userE164 || p2 === userE164;
+                return p0 === userE164 || p1 === userE164 || p2 === userE164;
               });
             if (match && !cancelled) {
               setStaffSession(match);

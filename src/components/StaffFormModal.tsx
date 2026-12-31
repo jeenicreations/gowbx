@@ -82,7 +82,6 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   const [dobDay, setDobDay] = useState('01');
   const [portraitUrl, setPortraitUrl] = useState('');
   const [phone, setPhone] = useState('');
-  const [secondPhone, setSecondPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [workEmail, setWorkEmail] = useState('');
   const [extraEmails, setExtraEmails] = useState<string[]>([]);
@@ -147,7 +146,6 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setDobDay(d);
       setPortraitUrl(editingStaff.portraitUrl);
       setPhone(editingStaff.phone);
-      setSecondPhone(editingStaff.secondPhone);
       setWhatsapp(editingStaff.whatsapp);
       setWorkEmail(editingStaff.workEmail);
       setExtraEmails(editingStaff.extraEmails || []);
@@ -199,7 +197,6 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setDobDay('01');
       setPortraitUrl('');
       setPhone('');
-      setSecondPhone('');
       setWhatsapp('');
       setWorkEmail('');
       setExtraEmails([]);
@@ -444,7 +441,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
         dob: `${dobYear}-${dobMonth}-${dobDay}`,
         portraitUrl: portraitUrl || makeInitialsAvatar(displayName),
         phone: phone.trim(),
-        secondPhone: secondPhone.trim(),
+        secondPhone: '',
         whatsapp: whatsapp.trim() || phone.trim(),
         workEmail: workEmail.trim(),
         extraEmails: extraEmails.map((em) => em.trim()).filter(Boolean),
@@ -690,12 +687,8 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
           {/* Contacts */}
           <div className="form-grid form-grid-2">
             <div className="field">
-              <label>Employee Phone</label>
+              <label>Employee Personal Number</label>
               <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Second Phone</label>
-              <input className="input" value={secondPhone} onChange={(e) => setSecondPhone(e.target.value)} />
             </div>
             <div className="field">
               <label>WhatsApp Number</label>
