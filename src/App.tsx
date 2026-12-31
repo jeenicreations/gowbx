@@ -132,7 +132,7 @@ export function App() {
   const [biometricLocked, setBiometricLocked] = useState<boolean>(false);
   const [staffSession, setStaffSession] = useState<StaffMember | null>(null);
   const [isTestSession, setIsTestSession] = useState<boolean>(false);
-  const [testRoleChoice, setTestRoleChoice] = useState<'Telecaller' | 'Video Editor' | null>(null);
+  const [testRoleChoice, setTestRoleChoice] = useState<'Telecaller' | 'Video Editor' | null>('Telecaller');
 
   const [state, setState] = useState<AppState>(() => createEmptyState());
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'synced' | 'error'>(
@@ -1646,7 +1646,9 @@ export function App() {
         staff={demoStaff}
         branches={state.settings.branches}
         testMode
-        onSwitchTestRole={() => setTestRoleChoice(null)}
+        onSwitchTestRole={() =>
+          setTestRoleChoice((prev) => (prev === 'Telecaller' ? 'Video Editor' : 'Telecaller'))
+        }
         onSignOut={handleLogout}
         signingOut={signingOut}
       />

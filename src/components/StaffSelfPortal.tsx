@@ -405,7 +405,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
                 style={{ fontSize: 10, padding: '5px 8px' }}
                 title="Switch between Telecaller and Editor views"
               >
-                Switch Role (Test Mode)
+                {isEditor ? 'Switch to Telecaller' : 'Switch to Editor'}
               </button>
             )}
             <button
