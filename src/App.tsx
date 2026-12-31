@@ -6,7 +6,9 @@ import {
   Database,
   MoreHorizontal,
   Bell,
+  LogOut,
 } from 'lucide-react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   ActiveTab,
   AppSettings,
@@ -47,7 +49,12 @@ import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { SteveAssistant } from './components/SteveAssistant';
-import { isFirebaseConfigured } from './lib/firebase';
+import { isFirebaseConfigured, auth } from './lib/firebase';
+import {
+  ACCESS_DENIED_MESSAGE,
+  OtpLoginScreen,
+  isAuthorizedPhone,
+} from './components/OtpLoginScreen';
 import {
   COLLECTIONS,
   deleteCloudDoc,
@@ -101,6 +108,10 @@ interface PendingDestructiveAction {
 }
 
 export function App() {
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(Boolean(auth));
+  const [authError, setAuthError] = useState<string | null>(null);
+
   const [state, setState] = useState<AppState>(() => createEmptyState());
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'synced' | 'error'>(
     isFirebaseConfigured ? 'connecting' : 'error'
@@ -129,6 +140,31 @@ export function App() {
 
   const [pendingAction, setPendingAction] = useState<PendingDestructiveAction | null>(null);
   const [steveCmd, setSteveCmd] = useState<{ type: 'weekly-read' | 'weekly-pdf' } | null>(null);
+
+  // Verify Firebase Auth session & enforce strict 7-number allowlist on every load/change
+  useEffect(() => {
+    if (!auth) {
+      setAuthChecking(false);
+      return;
+    }
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        if (isAuthorizedPhone(user.phoneNumber)) {
+          setAuthUser(user);
+          setAuthError(null);
+        } else {
+          // Immediately sign out any unauthorized phone number
+          signOut(auth!).catch(() => {});
+          setAuthUser(null);
+          setAuthError(ACCESS_DENIED_MESSAGE);
+        }
+      } else {
+        setAuthUser(null);
+      }
+      setAuthChecking(false);
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.settings.theme);
@@ -1138,6 +1174,50 @@ export function App() {
     }
   }
 
+  const handleLogout = async () => {
+    if (!auth) return;
+    try {
+      await signOut(auth);
+      setAuthUser(null);
+      showToast('Logged out');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Logout failed');
+    }
+  };
+
+  // Strict auth gate for Owner Dashboard (direct employee /attendance & /data links stay accessible)
+  if (authChecking) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          background: '#000000',
+          color: '#FFFFFF',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+          fontFamily: 'Plus Jakarta Sans, -apple-system, sans-serif',
+        }}
+      >
+        <div style={{ fontSize: 16, fontWeight: 900, letterSpacing: '0.18em' }}>
+          WORLDBUILDING
+        </div>
+        <div style={{ fontSize: 12, color: '#9CA3AF' }}>Verifying authorized session…</div>
+      </div>
+    );
+  }
+
+  if (!authUser || !isAuthorizedPhone(authUser.phoneNumber)) {
+    return (
+      <OtpLoginScreen
+        externalError={authError}
+        onClearExternalError={() => setAuthError(null)}
+      />
+    );
+  }
+
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'home', label: 'Home', icon: <Home size={18} /> },
     { id: 'staff', label: 'Staff', icon: <Users size={18} /> },
@@ -1228,6 +1308,15 @@ export function App() {
               aria-label="Toggle Light and Dark Mode"
             >
               <span className="toggle-thumb" />
+            </button>
+            <button
+              type="button"
+              className="btn-topbar"
+              onClick={handleLogout}
+              aria-label="Logout"
+              title={`Logout (${authUser.phoneNumber || ''})`}
+            >
+              <LogOut size={14} />
             </button>
           </div>
         </div>
