@@ -50,7 +50,6 @@ import { HomeView } from './components/HomeView';
 import { StaffView } from './components/StaffView';
 import { AttendanceView } from './components/AttendanceView';
 import { DataLinksView } from './components/DataLinksView';
-import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { SteveAssistant } from './components/SteveAssistant';
@@ -136,7 +135,7 @@ export function App() {
     try {
       const qs = new URLSearchParams(window.location.search).get('staffId');
       if (qs) return qs.trim().toUpperCase();
-      const m = window.location.pathname.match(/^\/staff\/([^/]+)\/?$/i);
+      const m = window.location.pathname.match(/^\/(?:staff|attendance|data)\/([^/]+)\/?/i);
       if (m) return decodeURIComponent(m[1]).trim().toUpperCase();
     } catch {
       // ignore
@@ -1395,61 +1394,8 @@ export function App() {
 
   const unreadMessagesCount = state.messages.filter((m) => !m.readByOwner).length;
 
-  // Direct route support for /attendance/<staff-id>/<token>
-  const routeMatch = window.location.pathname.match(/^\/attendance\/([^/]+)\/?([^/]*)$/);
-  if (routeMatch) {
-    const routeStaffId = decodeURIComponent(routeMatch[1]).toUpperCase();
-    const matchedStaff =
-      state.staff.find((s) => s.active && s.id.toUpperCase() === routeStaffId) ||
-      state.staff[0];
-    if (syncStatus === 'connecting' && !matchedStaff) {
-      return (
-        <div className="app-shell" style={{ padding: 24, textAlign: 'center' }}>
-          Loading staff profile from cloud...
-        </div>
-      );
-    }
-    if (matchedStaff) {
-      return (
-        <DirectAttendancePage
-          staff={matchedStaff}
-          state={state}
-          today={selectedDate}
-          onRecordPunch={handleRecordPunch}
-        />
-      );
-    }
-  }
-
-  // Direct route support for /data/<staff-id>/<token>
-  const dataRouteMatch = window.location.pathname.match(/^\/data\/([^/]+)\/?([^/]*)$/);
-  if (dataRouteMatch) {
-    const routeStaffId = decodeURIComponent(dataRouteMatch[1]).toUpperCase();
-    const matchedStaff =
-      state.staff.find((s) => s.active && s.id.toUpperCase() === routeStaffId) ||
-      state.staff[0];
-    if (syncStatus === 'connecting' && !matchedStaff) {
-      return (
-        <div className="app-shell" style={{ padding: 24, textAlign: 'center' }}>
-          Loading staff data from cloud...
-        </div>
-      );
-    }
-    if (matchedStaff) {
-      return (
-        <DataLinksView
-          state={state}
-          selectedDate={selectedDate}
-          initialOpenedStaff={matchedStaff}
-          standaloneMode
-          onCopyText={handleCopyText}
-          onSubmitEditorListings={handleSubmitEditorListings}
-          onAddEditorWork={handleAddEditorWork}
-          onSendMessage={handleSendMessage}
-        />
-      );
-    }
-  }
+  // All shareable links (?staffId=WBxxx, /staff/WBxxx, /attendance/WBxxx, /data/WBxxx, /attend)
+  // now strictly require Personal Phone Number + OTP login first (no unauthenticated bypass).
 
   const handleLogout = async () => {
     if (signingOut) return;
