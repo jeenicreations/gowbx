@@ -1,8 +1,10 @@
 import {
   collection,
   doc,
+  addDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   onSnapshot,
   serverTimestamp,
   Unsubscribe,
@@ -16,8 +18,13 @@ import type {
   EditorWorkEntry,
   DevProjectEntry,
   LeadBatch,
+  BusinessListing,
   SalarySlipRecord,
   StaffMessage,
+  EmergencyEntry,
+  LeadershipMember,
+  LiveLocationPing,
+  TrashRecord,
   AppSettings,
 } from '../types';
 
@@ -30,60 +37,136 @@ export const COLLECTIONS = {
   salarySlips: 'salarySlips',
   offerLetters: 'offerLetters',
   messages: 'messages',
+  emergencyEntries: 'emergencyEntries',
+  trash: 'trash',
+  leadership: 'leadership',
+  liveLocations: 'liveLocations',
   settings: 'settings',
 } as const;
 
-/** Save or update a staff record in Firestore `staff/{id}`. */
-export async function syncStaffToCloud(member: StaffMember): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
+/** Recursively strip undefined keys so Firestore never rejects writes. */
+export function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+function assertDb() {
+  if (!isFirebaseConfigured || !db) {
+    throw new Error(
+      'Firebase is not configured. Check VITE_FIREBASE_* environment variables in .env.local or Vercel.'
+    );
+  }
+  return db;
+}
+
+/** Generic Firestore helpers */
+export async function addCloudDoc(
+  collectionName: string,
+  data: Record<string, unknown>
+): Promise<string> {
+  const firestore = assertDb();
+  const docRef = await addDoc(collection(firestore, collectionName), {
+    ...stripUndefined(data),
+    createdAtServer: serverTimestamp(),
+  });
+  return docRef.id;
+}
+
+export async function setCloudDoc(
+  collectionName: string,
+  docId: string,
+  data: Record<string, unknown>,
+  merge = true
+): Promise<void> {
+  const firestore = assertDb();
   await setDoc(
-    doc(db, COLLECTIONS.staff, member.id),
+    doc(firestore, collectionName, docId),
     {
-      ...member,
-      status: member.active ? 'Active' : 'Resigned',
-      currentCycleStartDate: member.salaryCycleStartDate || null,
-      attendanceToken: member.personalLinkToken || null,
-      dataToken: member.dataLinkToken || null,
+      ...stripUndefined(data),
       updatedAtServer: serverTimestamp(),
     },
-    { merge: true }
+    { merge }
   );
 }
 
-/** Save a payment entry in Firestore `payments/{id}`. */
-export async function syncPaymentToCloud(entry: PaymentEntry): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
+export async function updateCloudDoc(
+  collectionName: string,
+  docId: string,
+  patch: Record<string, unknown>
+): Promise<void> {
+  const firestore = assertDb();
+  await updateDoc(doc(firestore, collectionName, docId), {
+    ...stripUndefined(patch),
+    updatedAtServer: serverTimestamp(),
+  });
+}
+
+export async function deleteCloudDoc(collectionName: string, docId: string): Promise<void> {
+  const firestore = assertDb();
+  await deleteDoc(doc(firestore, collectionName, docId));
+}
+
+/** Save or update a staff record in Firestore `staff/{id}` (includes portraitUrl Base64 or Storage URL). */
+export async function syncStaffToCloud(member: StaffMember): Promise<void> {
+  const firestore = assertDb();
   await setDoc(
-    doc(db, COLLECTIONS.payments, entry.id),
-    {
-      staffId: entry.staffId,
-      department: entry.departmentAtCollection,
-      date: entry.date,
-      amount: entry.amountPaise,
-      note: entry.note,
-      revision: entry.revision,
-      deletedAt: entry.deletedAt || null,
-      createdAt: serverTimestamp(),
-    },
+    doc(firestore, COLLECTIONS.staff, member.id),
+    stripUndefined({
+      ...member,
+      status: member.active ? 'Active' : 'Resigned',
+      currentCycleStartDate: member.salaryCycleStartDate ?? null,
+      attendanceToken: member.personalLinkToken ?? null,
+      dataToken: member.dataLinkToken ?? null,
+      updatedAtServer: serverTimestamp(),
+    }),
     { merge: true }
   );
 }
 
-/** Save an attendance record using required doc ID format `${staffId}_${date}`. */
+/** Save or update a payment entry in Firestore `payments/{id}`. */
+export async function syncPaymentToCloud(entry: PaymentEntry): Promise<void> {
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.payments, entry.id),
+    stripUndefined({
+      ...entry,
+      department: entry.departmentAtCollection,
+      amount: entry.amountPaise,
+      deletedAt: entry.deletedAt ?? null,
+      deletedBy: entry.deletedBy ?? null,
+      updatedAtServer: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+}
+
+/** Save an attendance record using doc ID `${staffId}_${date}` (or existing doc id if present). */
 export async function syncAttendanceToCloud(rec: AttendanceRecord): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
+  const firestore = assertDb();
   const docId = `${rec.staffId}_${rec.date}`;
   await setDoc(
-    doc(db, COLLECTIONS.attendance, docId),
-    {
+    doc(firestore, COLLECTIONS.attendance, docId),
+    stripUndefined({
       ...rec,
+      id: docId,
       gps: {
         lat: rec.checkOutLat ?? rec.checkInLat ?? null,
         lng: rec.checkOutLng ?? rec.checkInLng ?? null,
         accuracy: rec.checkOutAccuracyM ?? rec.checkInAccuracyM ?? null,
       },
       updatedAtServer: serverTimestamp(),
-    },
+    }),
     { merge: true }
   );
 }
@@ -92,32 +175,35 @@ export async function syncAttendanceToCloud(rec: AttendanceRecord): Promise<void
 export async function syncWorkLogToCloud(
   entry: (EditorWorkEntry & { kind: 'editor' }) | (DevProjectEntry & { kind: 'developer' })
 ): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
+  const firestore = assertDb();
   await setDoc(
-    doc(db, COLLECTIONS.workLogs, entry.id),
-    {
+    doc(firestore, COLLECTIONS.workLogs, entry.id),
+    stripUndefined({
       ...entry,
-      createdAt: serverTimestamp(),
-    },
+      deletedAt: entry.deletedAt ?? null,
+      updatedAtServer: serverTimestamp(),
+    }),
     { merge: true }
   );
 }
 
-/** Save auto-submitted editor Google data batch in `editorLeads/{batch.id}`. */
+/** Save auto-submitted editor Google data batch + parsed businesses in `editorLeads/{batch.id}`. */
 export async function syncEditorLeadBatchToCloud(
   batch: LeadBatch,
-  parsedBusinesses: unknown[]
+  parsedBusinesses: BusinessListing[]
 ): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
-  await setDoc(doc(db, COLLECTIONS.editorLeads, batch.id), {
-    editorId: batch.editorStaffId,
-    date: batch.date,
-    rawText: batch.rawText,
-    parsedBusinesses,
-    listingCount: batch.listingCount,
-    distinctPhoneCount: batch.distinctPhoneCount,
-    createdAt: serverTimestamp(),
-  });
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.editorLeads, batch.id),
+    stripUndefined({
+      ...batch,
+      editorId: batch.editorStaffId,
+      parsedBusinesses,
+      deletedAt: batch.deletedAt ?? null,
+      updatedAtServer: serverTimestamp(),
+    }),
+    { merge: true }
+  );
 }
 
 /** Finalize salary slip & automatically reset staff/{staffId}.currentCycleStartDate. */
@@ -125,54 +211,116 @@ export async function syncSalarySlipToCloud(
   slip: SalarySlipRecord,
   paymentProofUrl?: string
 ): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
-  await setDoc(doc(db, COLLECTIONS.salarySlips, slip.id), {
-    staffId: slip.staffId,
-    monthYear: slip.monthLabel,
-    baseSalary: slip.salaryPaise,
-    incentives: slip.incentivePaise,
-    emergencyDeduction: slip.emergencyPaise,
-    netPayable: slip.netPayablePaise,
-    paymentProofUrl: paymentProofUrl || null,
-    dayStartsDate: slip.dayStartsDate,
-    note: slip.keyNote,
-    status: slip.restoredAtUtc ? 'Restored' : 'Paid',
-    paidAt: serverTimestamp(),
-  });
-  await updateDoc(doc(db, COLLECTIONS.staff, slip.staffId), {
-    currentCycleStartDate: slip.dayStartsDate,
-    salaryCycleStartDate: slip.dayStartsDate,
-    updatedAtServer: serverTimestamp(),
-  }).catch(() => {});
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.salarySlips, slip.id),
+    stripUndefined({
+      ...slip,
+      monthYear: slip.monthLabel,
+      baseSalary: slip.salaryPaise,
+      incentives: slip.incentivePaise,
+      emergencyDeduction: slip.emergencyPaise,
+      netPayable: slip.netPayablePaise,
+      paymentProofUrl: paymentProofUrl ?? null,
+      note: slip.keyNote,
+      status: slip.restoredAtUtc ? 'Restored' : 'Paid',
+      paidAt: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+  await setDoc(
+    doc(firestore, COLLECTIONS.staff, slip.staffId),
+    {
+      currentCycleStartDate: slip.dayStartsDate,
+      salaryCycleStartDate: slip.dayStartsDate,
+      lastPaidSlipId: slip.id,
+      updatedAtServer: serverTimestamp(),
+    },
+    { merge: true }
+  );
 }
 
 /** Save a private staff message in `messages/{id}`. */
 export async function syncMessageToCloud(msg: StaffMessage): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
-  await setDoc(doc(db, COLLECTIONS.messages, msg.id), {
-    staffId: msg.staffId,
-    messageText: msg.text,
-    type: msg.category,
-    isRead: msg.readByOwner,
-    createdAt: serverTimestamp(),
-  });
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.messages, msg.id),
+    stripUndefined({
+      ...msg,
+      messageText: msg.text,
+      type: msg.category,
+      isRead: msg.readByOwner,
+      updatedAtServer: serverTimestamp(),
+    }),
+    { merge: true }
+  );
 }
 
-/** Save company branches, GST, email, and owner settings in `settings/company`. */
-export async function syncSettingsToCloud(settings: AppSettings): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
+/** Save an emergency advance entry in `emergencyEntries/{id}`. */
+export async function syncEmergencyToCloud(entry: EmergencyEntry): Promise<void> {
+  const firestore = assertDb();
   await setDoc(
-    doc(db, COLLECTIONS.settings, 'company'),
-    {
-      companyName: settings.companyName,
-      gstNumber: settings.gstNumber,
-      companyEmail: settings.companyEmail,
-      registeredAddress: settings.registeredAddress,
-      founderName: settings.founderName,
-      branches: settings.branches,
-      minFullDayHours: settings.minFullDayHours,
+    doc(firestore, COLLECTIONS.emergencyEntries, entry.id),
+    stripUndefined({
+      ...entry,
       updatedAtServer: serverTimestamp(),
-    },
+    }),
+    { merge: true }
+  );
+}
+
+/** Save a leadership member in `leadership/{id}`. */
+export async function syncLeadershipToCloud(member: LeadershipMember): Promise<void> {
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.leadership, member.id),
+    stripUndefined({
+      ...member,
+      updatedAtServer: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+}
+
+/** Save a live GPS ping in `liveLocations/{staffId}`. */
+export async function syncLiveLocationToCloud(ping: LiveLocationPing): Promise<void> {
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.liveLocations, ping.staffId),
+    stripUndefined({
+      ...ping,
+      updatedAtServer: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+}
+
+/** Save a recycle-bin trash record in `trash/{id}`. */
+export async function syncTrashToCloud(item: TrashRecord): Promise<void> {
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.trash, item.id),
+    stripUndefined({
+      ...item,
+      updatedAtServer: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+}
+
+/** Save company branches, theme, password hash, and nextStaffNumber in `settings/company`. */
+export async function syncSettingsToCloud(
+  settings: AppSettings,
+  nextStaffNumber?: number
+): Promise<void> {
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.settings, 'company'),
+    stripUndefined({
+      ...settings,
+      ...(typeof nextStaffNumber === 'number' ? { nextStaffNumber } : {}),
+      updatedAtServer: serverTimestamp(),
+    }),
     { merge: true }
   );
 }
@@ -199,20 +347,52 @@ export async function uploadPrivateDataUrl(
   return getDownloadURL(fileRef);
 }
 
-/** Subscribe to real-time updates on a collection (returns unsubscribe). */
+/** Subscribe to real-time updates on a Firestore collection (surfaces errors via onError). */
 export function subscribeCollection<T>(
   collectionName: string,
-  onData: (rows: T[]) => void
+  onData: (rows: T[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
-  if (!isFirebaseConfigured || !db) return () => {};
+  if (!isFirebaseConfigured || !db) {
+    onError?.(new Error('Firebase is not configured. Check VITE_FIREBASE_* environment variables.'));
+    return () => {};
+  }
   return onSnapshot(
     collection(db, collectionName),
     (snapshot) => {
       const rows = snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
       onData(rows);
     },
-    () => {
-      // Silently ignore permission errors until auth/rules are deployed
+    (err) => {
+      console.error(`[Firestore] Error subscribing to "${collectionName}":`, err);
+      onError?.(err);
+    }
+  );
+}
+
+/** Subscribe to real-time updates on a single Firestore document. */
+export function subscribeDocument<T>(
+  collectionName: string,
+  docId: string,
+  onData: (data: T | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured || !db) {
+    onError?.(new Error('Firebase is not configured. Check VITE_FIREBASE_* environment variables.'));
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, collectionName, docId),
+    (snapshot) => {
+      if (snapshot.exists()) {
+        onData(snapshot.data() as T);
+      } else {
+        onData(null);
+      }
+    },
+    (err) => {
+      console.error(`[Firestore] Error subscribing to "${collectionName}/${docId}":`, err);
+      onError?.(err);
     }
   );
 }

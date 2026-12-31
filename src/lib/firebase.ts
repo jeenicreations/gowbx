@@ -37,6 +37,10 @@ if (isFirebaseConfigured) {
       // Analytics optional (may be blocked by adblockers/localhost)
     }
   }
+} else if (typeof window !== 'undefined') {
+  console.warn(
+    '[Firebase] Missing VITE_FIREBASE_* environment variables. Real-time Firestore syncing is disabled until configured in .env.local or Vercel Environment Variables.'
+  );
 }
 
 export { app, db, storage, analytics, firebaseConfig };

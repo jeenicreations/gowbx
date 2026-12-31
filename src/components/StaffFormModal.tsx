@@ -362,16 +362,16 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
             setPortraitUrl(cloudUrl);
             setPhotoSuccess('Photo compressed & uploaded to Firebase Storage.');
           } else {
-            setPhotoSuccess('Photo compressed & saved locally.');
+            setPhotoSuccess('Photo compressed (Base64) — will sync inside Firestore document.');
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'Storage upload failed.';
           setPhotoError(
-            `Photo saved locally, but Firebase Storage upload failed (${msg}). Check network or Storage rules.`
+            `Firebase Storage upload failed (${msg}). Using compressed Base64 inside Firestore instead so the photo still syncs across devices.`
           );
         }
       } else {
-        setPhotoSuccess('Photo compressed (max 800px) & ready to save.');
+        setPhotoSuccess('Photo compressed (Base64) & ready to save in Firestore.');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to process image.';

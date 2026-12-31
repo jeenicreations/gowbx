@@ -4,18 +4,22 @@ import {
   Users,
   ScanFace,
   Database,
-  FileText,
-  MapPin,
   MoreHorizontal,
-  Moon,
-  Sun,
   Bell,
 } from 'lucide-react';
 import {
   ActiveTab,
+  AppSettings,
   AppState,
+  AttendanceRecord,
+  BusinessListing,
   Department,
+  DevProjectEntry,
+  EditorWorkEntry,
+  EmergencyEntry,
+  LeadBatch,
   LeadershipMember,
+  LiveLocationPing,
   MoreSection,
   OfficeBranch,
   PaymentEntry,
@@ -23,8 +27,9 @@ import {
   StaffMember,
   StaffMessage,
   ThemeMode,
+  TrashRecord,
 } from './types';
-import { createSeedState, avatarDataUrl } from './data/seed';
+import { createEmptyState, createSeedState, avatarDataUrl } from './data/seed';
 import {
   formatINR,
   formatStaffId,
@@ -43,27 +48,48 @@ import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { SteveAssistant } from './components/SteveAssistant';
 import { isFirebaseConfigured } from './lib/firebase';
-import { COLLECTIONS, subscribeCollection, syncStaffToCloud } from './lib/firebaseSync';
+import {
+  COLLECTIONS,
+  deleteCloudDoc,
+  subscribeCollection,
+  subscribeDocument,
+  syncAttendanceToCloud,
+  syncEditorLeadBatchToCloud,
+  syncEmergencyToCloud,
+  syncLeadershipToCloud,
+  syncLiveLocationToCloud,
+  syncMessageToCloud,
+  syncPaymentToCloud,
+  syncSalarySlipToCloud,
+  syncSettingsToCloud,
+  syncStaffToCloud,
+  syncTrashToCloud,
+  syncWorkLogToCloud,
+  updateCloudDoc,
+} from './lib/firebaseSync';
 import { MoreView } from './components/MoreView';
 import { PaymentModal } from './components/PaymentModal';
 import { StaffFormModal } from './components/StaffFormModal';
 import { PasswordModal } from './components/PasswordModal';
 
-const STORAGE_KEY = 'world-building-wb-nonit-v1';
+type WorkLogDoc =
+  | (EditorWorkEntry & { kind?: 'editor' })
+  | (DevProjectEntry & { kind: 'developer' });
 
-function loadInitialState(): AppState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AppState;
-      if (parsed && Array.isArray(parsed.staff) && typeof parsed.nextStaffNumber === 'number') {
-        return parsed;
-      }
+type EditorLeadDoc = LeadBatch & {
+  parsedBusinesses?: BusinessListing[];
+};
+
+function computeNextStaffNumber(staff: StaffMember[], storedNext?: number): number {
+  let maxNum = 0;
+  for (const s of staff) {
+    const m = String(s.id || '').match(/(\d+)$/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
     }
-  } catch {
-    // ignore corrupted storage
   }
-  return createSeedState();
+  return Math.max(maxNum + 1, storedNext || 1);
 }
 
 interface PendingDestructiveAction {
@@ -75,7 +101,16 @@ interface PendingDestructiveAction {
 }
 
 export function App() {
-  const [state, setState] = useState<AppState>(loadInitialState);
+  const [state, setState] = useState<AppState>(() => createEmptyState());
+  const [syncStatus, setSyncStatus] = useState<'connecting' | 'synced' | 'error'>(
+    isFirebaseConfigured ? 'connecting' : 'error'
+  );
+  const [syncError, setSyncError] = useState<string | null>(
+    isFirebaseConfigured
+      ? null
+      : 'Firebase is not configured. Add VITE_FIREBASE_* variables to .env.local and Vercel to enable cross-device sync.'
+  );
+
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [moreSection, setMoreSection] = useState<MoreSection>('menu');
   const [selectedDate, setSelectedDate] = useState<string>(getTodayIST());
@@ -96,45 +131,237 @@ export function App() {
   const [steveCmd, setSteveCmd] = useState<{ type: 'weekly-read' | 'weekly-pdf' } | null>(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // storage quota fallback
-    }
     document.documentElement.setAttribute('data-theme', state.settings.theme);
-  }, [state]);
-
-  // Real-time Firebase Firestore listeners + Non-IT staff sync when configured
-  useEffect(() => {
-    if (!isFirebaseConfigured) return;
-    state.staff.forEach((member) => {
-      syncStaffToCloud(member).catch(() => {});
-    });
-    const unsubs = [
-      subscribeCollection<StaffMember>(COLLECTIONS.staff, (rows) => {
-        if (rows.length > 0) setState((prev) => ({ ...prev, staff: rows }));
-      }),
-      subscribeCollection<PaymentEntry>(COLLECTIONS.payments, (rows) => {
-        if (rows.length > 0) setState((prev) => ({ ...prev, payments: rows }));
-      }),
-      subscribeCollection<SalarySlipRecord>(COLLECTIONS.salarySlips, (rows) => {
-        if (rows.length > 0) setState((prev) => ({ ...prev, salarySlips: rows }));
-      }),
-      subscribeCollection<StaffMessage>(COLLECTIONS.messages, (rows) => {
-        if (rows.length > 0) setState((prev) => ({ ...prev, messages: rows }));
-      }),
-    ];
-    return () => unsubs.forEach((fn) => fn());
-  }, []);
+  }, [state.settings.theme]);
 
   const showToast = (msg: string) => {
     setToast(msg);
     window.clearTimeout((window as unknown as { __wbToast?: number }).__wbToast);
     (window as unknown as { __wbToast?: number }).__wbToast = window.setTimeout(
       () => setToast(null),
-      3200
+      3600
     );
   };
+
+  const handleCloudWriteError = (label: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : 'Unknown Firestore error';
+    console.error(`[Firestore write failed: ${label}]`, err);
+    setSyncStatus('error');
+    setSyncError(`Failed to sync ${label}: ${msg}`);
+    showToast(`Sync failed (${label}): ${msg}`);
+  };
+
+  // Real-time Firebase Firestore onSnapshot listeners for ALL app collections
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setSyncStatus('error');
+      setSyncError(
+        'Firebase is not configured. Add VITE_FIREBASE_* variables in .env.local or Vercel Environment Variables.'
+      );
+      return;
+    }
+
+    let firstStaffSnapshot = false;
+    const onSubError = (err: Error) => {
+      setSyncStatus('error');
+      setSyncError(
+        `Cloud sync error: ${err.message}. Check your internet connection and Firestore security rules.`
+      );
+    };
+
+    const unsubs = [
+      subscribeCollection<StaffMember>(
+        COLLECTIONS.staff,
+        (rows) => {
+          firstStaffSnapshot = true;
+          const normalized = rows.map((r) => ({
+            ...r,
+            active: typeof r.active === 'boolean' ? r.active : true,
+            nicknamePhones: Array.isArray(r.nicknamePhones) ? r.nicknamePhones : [],
+            extraEmails: Array.isArray(r.extraEmails) ? r.extraEmails : [],
+          }));
+          setState((prev) => ({
+            ...prev,
+            staff: normalized,
+            nextStaffNumber: computeNextStaffNumber(normalized, prev.nextStaffNumber),
+          }));
+          setSyncStatus('synced');
+          setSyncError(null);
+        },
+        onSubError
+      ),
+      subscribeCollection<PaymentEntry>(
+        COLLECTIONS.payments,
+        (rows) => {
+          const normalized = rows.map((p) => {
+            const raw = p as PaymentEntry & { amount?: number; department?: Department };
+            return {
+              ...p,
+              amountPaise:
+                typeof raw.amountPaise === 'number'
+                  ? raw.amountPaise
+                  : typeof raw.amount === 'number'
+                  ? raw.amount
+                  : 0,
+              departmentAtCollection: raw.departmentAtCollection || raw.department || 'Non-IT',
+              note: raw.note || '',
+              deletedAt: raw.deletedAt || undefined,
+              deletedBy: raw.deletedBy || undefined,
+            };
+          });
+          setState((prev) => ({ ...prev, payments: normalized }));
+        },
+        onSubError
+      ),
+      subscribeCollection<AttendanceRecord>(
+        COLLECTIONS.attendance,
+        (rows) => {
+          setState((prev) => ({ ...prev, attendance: rows }));
+        },
+        onSubError
+      ),
+      subscribeCollection<WorkLogDoc>(
+        COLLECTIONS.workLogs,
+        (rows) => {
+          const editorWork: EditorWorkEntry[] = [];
+          const devProjects: DevProjectEntry[] = [];
+          for (const row of rows) {
+            if (row.kind === 'developer') {
+              devProjects.push({
+                ...row,
+                deletedAt: row.deletedAt || undefined,
+              });
+            } else {
+              editorWork.push({
+                ...(row as EditorWorkEntry),
+                deletedAt: row.deletedAt || undefined,
+              });
+            }
+          }
+          setState((prev) => ({ ...prev, editorWork, devProjects }));
+        },
+        onSubError
+      ),
+      subscribeCollection<EditorLeadDoc>(
+        COLLECTIONS.editorLeads,
+        (rows) => {
+          const leadBatches: LeadBatch[] = [];
+          const businessListings: BusinessListing[] = [];
+          for (const b of rows) {
+            const { parsedBusinesses, ...batchOnly } = b;
+            leadBatches.push({
+              ...batchOnly,
+              editorStaffId:
+                batchOnly.editorStaffId ||
+                (b as unknown as { editorId?: string }).editorId ||
+                '',
+              deletedAt: batchOnly.deletedAt || undefined,
+            });
+            if (Array.isArray(parsedBusinesses)) {
+              for (const item of parsedBusinesses) {
+                businessListings.push({
+                  ...item,
+                  deletedAt: item.deletedAt || batchOnly.deletedAt || undefined,
+                });
+              }
+            }
+          }
+          setState((prev) => ({ ...prev, leadBatches, businessListings }));
+        },
+        onSubError
+      ),
+      subscribeCollection<SalarySlipRecord>(
+        COLLECTIONS.salarySlips,
+        (rows) => {
+          setState((prev) => ({ ...prev, salarySlips: rows }));
+        },
+        onSubError
+      ),
+      subscribeCollection<StaffMessage>(
+        COLLECTIONS.messages,
+        (rows) => {
+          const normalized = rows.map((m) => {
+            const raw = m as StaffMessage & {
+              messageText?: string;
+              type?: StaffMessage['category'];
+              isRead?: boolean;
+            };
+            return {
+              ...m,
+              text: raw.text ?? raw.messageText ?? '',
+              category: raw.category ?? raw.type ?? 'Issue',
+              readByOwner:
+                typeof raw.readByOwner === 'boolean'
+                  ? raw.readByOwner
+                  : Boolean(raw.isRead),
+            };
+          });
+          setState((prev) => ({ ...prev, messages: normalized }));
+        },
+        onSubError
+      ),
+      subscribeCollection<EmergencyEntry>(
+        COLLECTIONS.emergencyEntries,
+        (rows) => {
+          setState((prev) => ({ ...prev, emergencyEntries: rows }));
+        },
+        onSubError
+      ),
+      subscribeCollection<LeadershipMember>(
+        COLLECTIONS.leadership,
+        (rows) => {
+          setState((prev) => ({ ...prev, leadership: rows }));
+        },
+        onSubError
+      ),
+      subscribeCollection<LiveLocationPing>(
+        COLLECTIONS.liveLocations,
+        (rows) => {
+          setState((prev) => ({
+            ...prev,
+            liveLocations: rows.map((r) => ({
+              ...r,
+              staffId: r.staffId || (r as unknown as { id?: string }).id || '',
+            })),
+          }));
+        },
+        onSubError
+      ),
+      subscribeCollection<TrashRecord>(
+        COLLECTIONS.trash,
+        (rows) => {
+          setState((prev) => ({ ...prev, trash: rows }));
+        },
+        onSubError
+      ),
+      subscribeDocument<AppSettings & { nextStaffNumber?: number }>(
+        COLLECTIONS.settings,
+        'company',
+        (docData) => {
+          if (!docData) {
+            if (firstStaffSnapshot) setSyncStatus('synced');
+            return;
+          }
+          const { nextStaffNumber, ...settingsPatch } = docData;
+          setState((prev) => ({
+            ...prev,
+            nextStaffNumber: computeNextStaffNumber(prev.staff, nextStaffNumber),
+            settings: {
+              ...prev.settings,
+              ...settingsPatch,
+              branches:
+                Array.isArray(settingsPatch.branches) && settingsPatch.branches.length > 0
+                  ? settingsPatch.branches
+                  : prev.settings.branches,
+            },
+          }));
+        },
+        onSubError
+      ),
+    ];
+
+    return () => unsubs.forEach((fn) => fn());
+  }, []);
 
   const appendAudit = (
     prev: AppState,
@@ -164,59 +391,62 @@ export function App() {
     note: string;
   }) => {
     const nowIso = new Date().toISOString();
-    setState((prev) => {
-      if (payload.id) {
-        return {
-          ...prev,
-          payments: prev.payments.map((p) =>
-            p.id === payload.id
-              ? {
-                  ...p,
-                  date: payload.date,
-                  staffId: payload.staffId,
-                  amountPaise: payload.amountPaise,
-                  note: payload.note,
-                  revision: p.revision + 1,
-                  serverTimestamp: nowIso,
-                }
-              : p
-          ),
-          auditLog: appendAudit(
-            prev,
-            'PAYMENT_EDIT',
-            'payment',
-            payload.id,
-            `Updated payment for ${payload.staffId} to ${formatINR(payload.amountPaise)} on ${payload.date}.`
-          ),
-        };
-      }
-      const id = generateId('pay');
-      return {
+    if (payload.id) {
+      const existing = state.payments.find((p) => p.id === payload.id);
+      if (!existing) return;
+      const updated: PaymentEntry = {
+        ...existing,
+        date: payload.date,
+        staffId: payload.staffId,
+        departmentAtCollection: payload.departmentAtCollection,
+        amountPaise: payload.amountPaise,
+        note: payload.note,
+        revision: existing.revision + 1,
+        serverTimestamp: nowIso,
+      };
+      setState((prev) => ({
         ...prev,
-        payments: [
-          ...prev.payments,
-          {
-            id,
-            date: payload.date,
-            staffId: payload.staffId,
-            departmentAtCollection: payload.departmentAtCollection,
-            amountPaise: payload.amountPaise,
-            note: payload.note,
-            serverTimestamp: nowIso,
-            revision: 1,
-            idempotencyKey: generateId('idem'),
-          },
-        ],
+        payments: prev.payments.map((p) => (p.id === payload.id ? updated : p)),
         auditLog: appendAudit(
           prev,
-          'PAYMENT_ADD',
+          'PAYMENT_EDIT',
           'payment',
-          id,
-          `Added ${formatINR(payload.amountPaise)} for ${payload.staffId} on ${payload.date}.`
+          payload.id!,
+          `Updated payment for ${payload.staffId} to ${formatINR(payload.amountPaise)} on ${payload.date}.`
         ),
-      };
-    });
-    showToast(payload.id ? 'Payment updated' : `Saved ${formatINR(payload.amountPaise)}`);
+      }));
+      syncPaymentToCloud(updated)
+        .then(() => showToast('Payment synced to cloud'))
+        .catch((err) => handleCloudWriteError('payment update', err));
+      return;
+    }
+
+    const id = generateId('pay');
+    const created: PaymentEntry = {
+      id,
+      date: payload.date,
+      staffId: payload.staffId,
+      departmentAtCollection: payload.departmentAtCollection,
+      amountPaise: payload.amountPaise,
+      note: payload.note,
+      serverTimestamp: nowIso,
+      revision: 1,
+      idempotencyKey: generateId('idem'),
+    };
+    setState((prev) => ({
+      ...prev,
+      payments: [...prev.payments, created],
+      auditLog: appendAudit(
+        prev,
+        'PAYMENT_ADD',
+        'payment',
+        id,
+        `Added ${formatINR(payload.amountPaise)} for ${payload.staffId} on ${payload.date}.`
+      ),
+    }));
+    syncPaymentToCloud(created)
+      .then(() => showToast(`Saved & synced ${formatINR(payload.amountPaise)}`))
+      .catch((err) => handleCloudWriteError('payment save', err));
   };
 
   const requestDeletePayment = (entry: PaymentEntry) => {
@@ -227,28 +457,27 @@ export function App() {
       confirmLabel: 'Move to Recycle Bin',
       execute: () => {
         const nowIso = new Date().toISOString();
+        const updatedPayment: PaymentEntry = { ...entry, deletedAt: nowIso, deletedBy: 'Owner' };
+        const trashItem: TrashRecord = {
+          id: generateId('tr'),
+          entityType: 'payment',
+          entityId: entry.id,
+          label: `${entry.staffId} · ${formatINR(entry.amountPaise)} (${entry.date})`,
+          department: entry.departmentAtCollection,
+          impactPaise: entry.amountPaise,
+          deletedAt: nowIso,
+          reason: 'Owner deleted payment',
+          snapshot: entry,
+        };
         setState((prev) => ({
           ...prev,
-          payments: prev.payments.map((p) =>
-            p.id === entry.id ? { ...p, deletedAt: nowIso, deletedBy: 'Owner' } : p
-          ),
-          trash: [
-            {
-              id: generateId('tr'),
-              entityType: 'payment',
-              entityId: entry.id,
-              label: `${entry.staffId} · ${formatINR(entry.amountPaise)} (${entry.date})`,
-              department: entry.departmentAtCollection,
-              impactPaise: entry.amountPaise,
-              deletedAt: nowIso,
-              reason: 'Owner deleted payment',
-              snapshot: entry,
-            },
-            ...prev.trash,
-          ],
+          payments: prev.payments.map((p) => (p.id === entry.id ? updatedPayment : p)),
+          trash: [trashItem, ...prev.trash],
           auditLog: appendAudit(prev, 'PAYMENT_TRASH', 'payment', entry.id, `Deleted payment ${entry.id}.`),
         }));
-        showToast('Moved to Recycle Bin');
+        Promise.all([syncPaymentToCloud(updatedPayment), syncTrashToCloud(trashItem)])
+          .then(() => showToast('Moved to Recycle Bin'))
+          .catch((err) => handleCloudWriteError('payment delete', err));
       },
     });
   };
@@ -261,38 +490,52 @@ export function App() {
     existingId?: string
   ) => {
     const nowIso = new Date().toISOString();
-    setState((prev) => {
-      if (existingId) {
-        return {
-          ...prev,
-          staff: prev.staff.map((s) =>
-            s.id === existingId
-              ? { ...s, ...data, revision: s.revision + 1, updatedAt: nowIso }
-              : s
-          ),
-          auditLog: appendAudit(prev, 'STAFF_EDIT', 'staff', existingId, `Updated ${data.fullName} (${existingId}).`),
-        };
-      }
-      const assignedId = formatStaffId(prev.nextStaffNumber);
-      const created: StaffMember = {
+    if (existingId) {
+      const prevStaff = state.staff.find((s) => s.id === existingId);
+      if (!prevStaff) return;
+      const updated: StaffMember = {
+        ...prevStaff,
         ...data,
-        id: assignedId,
-        active: true,
-        gpsConsentActive: false,
-        personalLinkToken: generateSecureToken(),
-        dataLinkToken: generateSecureToken(),
-        revision: 1,
-        createdAt: nowIso,
+        revision: prevStaff.revision + 1,
         updatedAt: nowIso,
       };
-      return {
+      setState((prev) => ({
         ...prev,
-        nextStaffNumber: prev.nextStaffNumber + 1,
-        staff: [...prev.staff, created],
-        auditLog: appendAudit(prev, 'STAFF_CREATE', 'staff', assignedId, `Registered ${created.fullName} (${assignedId}).`),
-      };
-    });
-    showToast(existingId ? 'Profile saved' : `Registered ${formatStaffId(state.nextStaffNumber)}`);
+        staff: prev.staff.map((s) => (s.id === existingId ? updated : s)),
+        auditLog: appendAudit(prev, 'STAFF_EDIT', 'staff', existingId, `Updated ${data.fullName} (${existingId}).`),
+      }));
+      syncStaffToCloud(updated)
+        .then(() => showToast('Profile saved & synced to cloud'))
+        .catch((err) => handleCloudWriteError('staff profile', err));
+      return;
+    }
+
+    const assignedNum = computeNextStaffNumber(state.staff, state.nextStaffNumber);
+    const assignedId = formatStaffId(assignedNum);
+    const nextNum = assignedNum + 1;
+    const created: StaffMember = {
+      ...data,
+      id: assignedId,
+      active: true,
+      gpsConsentActive: false,
+      personalLinkToken: generateSecureToken(),
+      dataLinkToken: generateSecureToken(),
+      revision: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    setState((prev) => ({
+      ...prev,
+      nextStaffNumber: nextNum,
+      staff: [...prev.staff, created],
+      auditLog: appendAudit(prev, 'STAFF_CREATE', 'staff', assignedId, `Registered ${created.fullName} (${assignedId}).`),
+    }));
+    Promise.all([
+      syncStaffToCloud(created),
+      syncSettingsToCloud(state.settings, nextNum),
+    ])
+      .then(() => showToast(`Registered & synced ${assignedId}`))
+      .catch((err) => handleCloudWriteError('staff registration', err));
   };
 
   const handleQuickAddTelecaller = (payload: {
@@ -303,89 +546,91 @@ export function App() {
     department: Department;
   }) => {
     const nowIso = new Date().toISOString();
-    setState((prev) => {
-      const id = payload.customId || formatStaffId(prev.nextStaffNumber);
-      const usedAuto = !payload.customId;
-      const created: StaffMember = {
-        id,
-        fullName: payload.fullName,
-        nickname: payload.nickname,
-        nicknamePhones: payload.nicknamePhones,
-        department: payload.department,
-        role: 'Telecaller',
-        joiningDate: getTodayIST(),
-        dob: '2000-01-01',
-        portraitUrl: avatarDataUrl((payload.fullName || 'TC').slice(0, 2).toUpperCase(), '#581C87'),
-        phone: payload.nicknamePhones[0] || '',
-        secondPhone: payload.nicknamePhones[1] || '',
-        whatsapp: payload.nicknamePhones[0] || '',
-        workEmail: '',
-        extraEmails: [],
-        bloodGroup: 'O+',
-        currentAddress: '',
-        aadhaarAddress: '',
-        maritalStatus: 'Unmarried',
-        husbandName: '',
-        husbandPhone: '',
-        fatherName: '',
-        fatherPhone: '',
-        otherRelationship: '',
-        otherPhone: '',
-        aadhaarConsentGiven: true,
-        aadhaarFrontUploaded: false,
-        aadhaarBackUploaded: false,
-        phoneBrand: 'Samsung',
-        phoneBrandCustom: '',
-        phoneSeries: '',
-        phoneModel: '',
-        qualificationLevel: 'Degree',
-        degreeStream: '',
-        specialisation: '',
-        graduationYear: '',
-        upiId: '',
-        bankName: '',
-        bankAccountNo: '',
-        bankIfsc: '',
-        bankBranch: '',
-        panNumber: '',
-        monthlyBasicPaise: 1800000,
-        trainingDays: 10,
-        trainingPaid: true,
-        active: true,
-        personalLinkToken: generateSecureToken(),
-        dataLinkToken: generateSecureToken(),
-        gpsConsentActive: false,
-        revision: 1,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      return {
-        ...prev,
-        nextStaffNumber: usedAuto ? prev.nextStaffNumber + 1 : prev.nextStaffNumber,
-        staff: [...prev.staff, created],
-        auditLog: appendAudit(prev, 'TELECALLER_QUICK_ADD', 'staff', id, `Quick-added telecaller ${created.fullName} (${id}).`),
-      };
-    });
-    showToast(`Added Telecaller ${payload.nickname || payload.fullName}`);
+    const assignedNum = computeNextStaffNumber(state.staff, state.nextStaffNumber);
+    const id = payload.customId || formatStaffId(assignedNum);
+    const usedAuto = !payload.customId;
+    const nextNum = usedAuto ? assignedNum + 1 : state.nextStaffNumber;
+    const created: StaffMember = {
+      id,
+      fullName: payload.fullName,
+      nickname: payload.nickname,
+      nicknamePhones: payload.nicknamePhones,
+      department: payload.department,
+      role: 'Telecaller',
+      joiningDate: getTodayIST(),
+      dob: '2000-01-01',
+      portraitUrl: avatarDataUrl((payload.fullName || 'TC').slice(0, 2).toUpperCase(), '#581C87'),
+      phone: payload.nicknamePhones[0] || '',
+      secondPhone: payload.nicknamePhones[1] || '',
+      whatsapp: payload.nicknamePhones[0] || '',
+      workEmail: '',
+      extraEmails: [],
+      bloodGroup: 'O+',
+      currentAddress: '',
+      aadhaarAddress: '',
+      maritalStatus: 'Unmarried',
+      husbandName: '',
+      husbandPhone: '',
+      fatherName: '',
+      fatherPhone: '',
+      otherRelationship: '',
+      otherPhone: '',
+      aadhaarConsentGiven: true,
+      aadhaarFrontUploaded: false,
+      aadhaarBackUploaded: false,
+      phoneBrand: 'Samsung',
+      phoneBrandCustom: '',
+      phoneSeries: '',
+      phoneModel: '',
+      qualificationLevel: 'Degree',
+      degreeStream: '',
+      specialisation: '',
+      graduationYear: '',
+      upiId: '',
+      bankName: '',
+      bankAccountNo: '',
+      bankIfsc: '',
+      bankBranch: '',
+      panNumber: '',
+      monthlyBasicPaise: 1800000,
+      trainingDays: 10,
+      trainingPaid: true,
+      active: true,
+      personalLinkToken: generateSecureToken(),
+      dataLinkToken: generateSecureToken(),
+      gpsConsentActive: false,
+      revision: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    setState((prev) => ({
+      ...prev,
+      nextStaffNumber: nextNum,
+      staff: [...prev.staff, created],
+      auditLog: appendAudit(prev, 'TELECALLER_QUICK_ADD', 'staff', id, `Quick-added telecaller ${created.fullName} (${id}).`),
+    }));
+    Promise.all([
+      syncStaffToCloud(created),
+      ...(usedAuto ? [syncSettingsToCloud(state.settings, nextNum)] : []),
+    ])
+      .then(() => showToast(`Added & synced ${payload.nickname || payload.fullName}`))
+      .catch((err) => handleCloudWriteError('quick add telecaller', err));
   };
 
   const handleAddEditorWork = (staffId: string, date: string, quantity: number, note: string) => {
-    setState((prev) => ({
-      ...prev,
-      editorWork: [
-        ...prev.editorWork,
-        {
-          id: generateId('ew'),
-          date,
-          staffId,
-          quantity,
-          note,
-          serverTimestamp: new Date().toISOString(),
-          revision: 1,
-        },
-      ],
-    }));
-    showToast(`Added +${quantity} video count`);
+    const entry: EditorWorkEntry = {
+      id: generateId('ew'),
+      date,
+      staffId,
+      quantity,
+      note,
+      serverTimestamp: new Date().toISOString(),
+      revision: 1,
+    };
+    setState((prev) => ({ ...prev, editorWork: [...prev.editorWork, entry] }));
+    syncWorkLogToCloud({ ...entry, kind: 'editor' })
+      .then(() => showToast(`Added & synced +${quantity} video count`))
+      .catch((err) => handleCloudWriteError('editor work', err));
   };
 
   const handleRequestDeleteEditorWork = (id: string, label: string) => {
@@ -395,28 +640,29 @@ export function App() {
       confirmLabel: 'Move to Recycle Bin',
       execute: () => {
         const nowIso = new Date().toISOString();
-        setState((prev) => {
-          const item = prev.editorWork.find((e) => e.id === id);
-          return {
-            ...prev,
-            editorWork: prev.editorWork.map((e) => (e.id === id ? { ...e, deletedAt: nowIso } : e)),
-            trash: item
-              ? [
-                  {
-                    id: generateId('tr'),
-                    entityType: 'editor_work',
-                    entityId: id,
-                    label,
-                    deletedAt: nowIso,
-                    reason: 'Deleted editor work',
-                    snapshot: item,
-                  },
-                  ...prev.trash,
-                ]
-              : prev.trash,
-          };
-        });
-        showToast('Moved to Recycle Bin');
+        const item = state.editorWork.find((e) => e.id === id);
+        if (!item) return;
+        const updated: EditorWorkEntry = { ...item, deletedAt: nowIso };
+        const trashItem: TrashRecord = {
+          id: generateId('tr'),
+          entityType: 'editor_work',
+          entityId: id,
+          label,
+          deletedAt: nowIso,
+          reason: 'Deleted editor work',
+          snapshot: item,
+        };
+        setState((prev) => ({
+          ...prev,
+          editorWork: prev.editorWork.map((e) => (e.id === id ? updated : e)),
+          trash: [trashItem, ...prev.trash],
+        }));
+        Promise.all([
+          syncWorkLogToCloud({ ...updated, kind: 'editor' }),
+          syncTrashToCloud(trashItem),
+        ])
+          .then(() => showToast('Moved to Recycle Bin'))
+          .catch((err) => handleCloudWriteError('editor work delete', err));
       },
     });
   };
@@ -427,22 +673,19 @@ export function App() {
     projectName: string,
     deploymentUrl: string
   ) => {
-    setState((prev) => ({
-      ...prev,
-      devProjects: [
-        ...prev.devProjects,
-        {
-          id: generateId('dp'),
-          date,
-          staffId,
-          projectName,
-          deploymentUrl,
-          serverTimestamp: new Date().toISOString(),
-          revision: 1,
-        },
-      ],
-    }));
-    showToast('Project saved');
+    const entry: DevProjectEntry = {
+      id: generateId('dp'),
+      date,
+      staffId,
+      projectName,
+      deploymentUrl,
+      serverTimestamp: new Date().toISOString(),
+      revision: 1,
+    };
+    setState((prev) => ({ ...prev, devProjects: [...prev.devProjects, entry] }));
+    syncWorkLogToCloud({ ...entry, kind: 'developer' })
+      .then(() => showToast('Project saved & synced'))
+      .catch((err) => handleCloudWriteError('dev project', err));
   };
 
   const handleRequestDeleteDevProject = (id: string, label: string) => {
@@ -452,28 +695,29 @@ export function App() {
       confirmLabel: 'Move to Recycle Bin',
       execute: () => {
         const nowIso = new Date().toISOString();
-        setState((prev) => {
-          const item = prev.devProjects.find((e) => e.id === id);
-          return {
-            ...prev,
-            devProjects: prev.devProjects.map((e) => (e.id === id ? { ...e, deletedAt: nowIso } : e)),
-            trash: item
-              ? [
-                  {
-                    id: generateId('tr'),
-                    entityType: 'dev_project',
-                    entityId: id,
-                    label,
-                    deletedAt: nowIso,
-                    reason: 'Deleted dev project',
-                    snapshot: item,
-                  },
-                  ...prev.trash,
-                ]
-              : prev.trash,
-          };
-        });
-        showToast('Moved to Recycle Bin');
+        const item = state.devProjects.find((e) => e.id === id);
+        if (!item) return;
+        const updated: DevProjectEntry = { ...item, deletedAt: nowIso };
+        const trashItem: TrashRecord = {
+          id: generateId('tr'),
+          entityType: 'dev_project',
+          entityId: id,
+          label,
+          deletedAt: nowIso,
+          reason: 'Deleted dev project',
+          snapshot: item,
+        };
+        setState((prev) => ({
+          ...prev,
+          devProjects: prev.devProjects.map((e) => (e.id === id ? updated : e)),
+          trash: [trashItem, ...prev.trash],
+        }));
+        Promise.all([
+          syncWorkLogToCloud({ ...updated, kind: 'developer' }),
+          syncTrashToCloud(trashItem),
+        ])
+          .then(() => showToast('Moved to Recycle Bin'))
+          .catch((err) => handleCloudWriteError('dev project delete', err));
       },
     });
   };
@@ -497,28 +741,28 @@ export function App() {
     }
 
     if (!existing) {
+      const rec: AttendanceRecord = {
+        id: `${staffId}_${date}`,
+        date,
+        staffId,
+        checkInUtc: nowIso,
+        checkInBranchId: branchId,
+        checkInLat: lat,
+        checkInLng: lng,
+        checkInAccuracyM: Math.round(accuracyM),
+        capturedPhotoUrl,
+        status: 'Checked in',
+        verifiedBiometric: true,
+        revision: 1,
+      };
       setState((prev) => ({
         ...prev,
-        attendance: [
-          ...prev.attendance,
-          {
-            id: generateId('att'),
-            date,
-            staffId,
-            checkInUtc: nowIso,
-            checkInBranchId: branchId,
-            checkInLat: lat,
-            checkInLng: lng,
-            checkInAccuracyM: Math.round(accuracyM),
-            capturedPhotoUrl,
-            status: 'Checked in',
-            verifiedBiometric: true,
-            revision: 1,
-          },
-        ],
+        attendance: [...prev.attendance, rec],
         auditLog: appendAudit(prev, 'CHECK_IN', 'attendance', staffId, `Check-in at ${branchId}.`),
       }));
-      showToast('Attendance is Done (Check-In)');
+      syncAttendanceToCloud(rec)
+        .then(() => showToast('Attendance synced (Check-In)'))
+        .catch((err) => handleCloudWriteError('check-in', err));
       return { ok: true, message: 'Attendance is Done' };
     }
 
@@ -529,39 +773,45 @@ export function App() {
     const minMinutes = state.settings.minFullDayHours * 60;
     const status = minMinutes > 0 && durationMin < minMinutes ? 'Half day' : 'Full day';
 
+    const updated: AttendanceRecord = {
+      ...existing,
+      id: `${staffId}_${date}`,
+      checkOutUtc: nowIso,
+      checkOutBranchId: branchId,
+      checkOutLat: lat,
+      checkOutLng: lng,
+      checkOutAccuracyM: Math.round(accuracyM),
+      capturedPhotoUrl: capturedPhotoUrl || existing.capturedPhotoUrl,
+      durationMinutes: durationMin,
+      status,
+      revision: existing.revision + 1,
+    };
+
     setState((prev) => ({
       ...prev,
-      attendance: prev.attendance.map((a) =>
-        a.id === existing.id
-          ? {
-              ...a,
-              checkOutUtc: nowIso,
-              checkOutBranchId: branchId,
-              checkOutLat: lat,
-              checkOutLng: lng,
-              checkOutAccuracyM: Math.round(accuracyM),
-              capturedPhotoUrl: capturedPhotoUrl || a.capturedPhotoUrl,
-              durationMinutes: durationMin,
-              status,
-              revision: a.revision + 1,
-            }
-          : a
-      ),
+      attendance: prev.attendance.map((a) => (a.id === existing.id ? updated : a)),
       liveLocations: prev.liveLocations.map((l) =>
         l.staffId === staffId ? { ...l, sharingEnabled: false } : l
       ),
       auditLog: appendAudit(prev, 'CHECK_OUT', 'attendance', staffId, `Check-out (${status}).`),
     }));
-    showToast(`Attendance is Done (${status})`);
+    const loc = state.liveLocations.find((l) => l.staffId === staffId);
+    Promise.all([
+      syncAttendanceToCloud(updated),
+      ...(loc ? [syncLiveLocationToCloud({ ...loc, sharingEnabled: false })] : []),
+    ])
+      .then(() => showToast(`Attendance synced (${status})`))
+      .catch((err) => handleCloudWriteError('check-out', err));
     return { ok: true, message: 'Attendance is Done' };
   };
 
   const handleFinalizeSalarySlip = (slip: Omit<SalarySlipRecord, 'id' | 'finalizedAtUtc'>) => {
     const id = generateId('slip');
     const nowIso = new Date().toISOString();
+    const record: SalarySlipRecord = { ...slip, id, finalizedAtUtc: nowIso };
     setState((prev) => ({
       ...prev,
-      salarySlips: [...prev.salarySlips, { ...slip, id, finalizedAtUtc: nowIso }],
+      salarySlips: [...prev.salarySlips, record],
       staff: prev.staff.map((s) =>
         s.id === slip.staffId
           ? { ...s, salaryCycleStartDate: slip.dayStartsDate, lastPaidSlipId: id }
@@ -575,7 +825,9 @@ export function App() {
         `Finalized ${slip.monthLabel} payslip (${formatINR(slip.netPayablePaise)}). Day Starts: ${slip.dayStartsDate}.`
       ),
     }));
-    showToast(`Payslip finalized — Day Starts ${slip.dayStartsDate}`);
+    syncSalarySlipToCloud(record)
+      .then(() => showToast(`Payslip synced — Day Starts ${slip.dayStartsDate}`))
+      .catch((err) => handleCloudWriteError('salary slip', err));
   };
 
   const handleRestoreSalaryCycle = (staffId: string) => {
@@ -592,7 +844,12 @@ export function App() {
         `Reverted ${staffId} back to Unpaid / Active Cycle.`
       ),
     }));
-    showToast('Restored to active unpaid cycle');
+    updateCloudDoc(COLLECTIONS.staff, staffId, {
+      salaryCycleStartDate: null,
+      currentCycleStartDate: null,
+    })
+      .then(() => showToast('Restored to active unpaid cycle'))
+      .catch((err) => handleCloudWriteError('restore cycle', err));
   };
 
   const handleSendMessage = (
@@ -600,21 +857,68 @@ export function App() {
     category: StaffMessage['category'],
     text: string
   ) => {
+    const msg: StaffMessage = {
+      id: generateId('msg'),
+      staffId,
+      category,
+      text,
+      createdAtUtc: new Date().toISOString(),
+      readByOwner: false,
+    };
+    setState((prev) => ({ ...prev, messages: [...prev.messages, msg] }));
+    syncMessageToCloud(msg)
+      .then(() => showToast(`Message sent to Owner (${category})`))
+      .catch((err) => handleCloudWriteError('message', err));
+  };
+
+  const handleSubmitEditorListings = (
+    editorStaffId: string,
+    date: string,
+    defaultCity: string,
+    defaultCategory: string,
+    rawText: string,
+    drafts: ParsedListingDraft[]
+  ) => {
+    const batchId = generateId('batch');
+    const nowIso = new Date().toISOString();
+    const distinctPhones = new Set(
+      drafts.map((d) => normalizeIndianPhone(d.phone)).filter(Boolean)
+    ).size;
+    const batch: LeadBatch = {
+      id: batchId,
+      date,
+      editorStaffId,
+      defaultCity,
+      defaultCategory,
+      rawText,
+      listingCount: drafts.length,
+      distinctPhoneCount: distinctPhones,
+      idempotencyKey: generateId('idem'),
+      serverTimestamp: nowIso,
+    };
+    const listings: BusinessListing[] = drafts.map((d) => ({
+      id: generateId('bl'),
+      batchId,
+      date,
+      editorStaffId,
+      ...d,
+      serverTimestamp: nowIso,
+    }));
     setState((prev) => ({
       ...prev,
-      messages: [
-        ...prev.messages,
-        {
-          id: generateId('msg'),
-          staffId,
-          category,
-          text,
-          createdAtUtc: new Date().toISOString(),
-          readByOwner: false,
-        },
-      ],
+      leadBatches: [batch, ...prev.leadBatches],
+      businessListings: [...listings, ...prev.businessListings],
+      auditLog: appendAudit(
+        prev,
+        'EDITOR_BATCH_SUBMIT',
+        'lead_batch',
+        batchId,
+        `${editorStaffId} submitted ${drafts.length} listings.`
+      ),
     }));
-    showToast(`Message sent to Owner (${category})`);
+    syncEditorLeadBatchToCloud(batch, listings)
+      .then(() => showToast(`Submitted & synced ${drafts.length} listings`))
+      .catch((err) => handleCloudWriteError('editor leads', err));
   };
 
   const handleRequestResignStaff = (staffId: string) => {
@@ -626,30 +930,35 @@ export function App() {
       confirmLabel: 'Confirm Resignation',
       execute: () => {
         const nowIso = new Date().toISOString();
+        const updated: StaffMember = {
+          ...person,
+          active: false,
+          resignedAt: nowIso,
+          gpsConsentActive: false,
+          updatedAt: nowIso,
+        };
+        const trashItem: TrashRecord = {
+          id: generateId('tr'),
+          entityType: 'staff',
+          entityId: staffId,
+          label: `${person.fullName} (${person.id})`,
+          department: person.department,
+          deletedAt: nowIso,
+          reason: 'Resigned',
+          snapshot: person,
+        };
         setState((prev) => ({
           ...prev,
-          staff: prev.staff.map((s) =>
-            s.id === staffId ? { ...s, active: false, resignedAt: nowIso, gpsConsentActive: false } : s
-          ),
+          staff: prev.staff.map((s) => (s.id === staffId ? updated : s)),
           liveLocations: prev.liveLocations.map((l) =>
             l.staffId === staffId ? { ...l, sharingEnabled: false } : l
           ),
-          trash: [
-            {
-              id: generateId('tr'),
-              entityType: 'staff',
-              entityId: staffId,
-              label: `${person.fullName} (${person.id})`,
-              department: person.department,
-              deletedAt: nowIso,
-              reason: 'Resigned',
-              snapshot: person,
-            },
-            ...prev.trash,
-          ],
+          trash: [trashItem, ...prev.trash],
           auditLog: appendAudit(prev, 'STAFF_RESIGN', 'staff', staffId, `Resigned ${person.id}.`),
         }));
-        showToast(`${person.id} moved to Resigned / Recycle Bin`);
+        Promise.all([syncStaffToCloud(updated), syncTrashToCloud(trashItem)])
+          .then(() => showToast(`${person.id} moved to Resigned / Recycle Bin`))
+          .catch((err) => handleCloudWriteError('resign staff', err));
       },
     });
   };
@@ -657,6 +966,18 @@ export function App() {
   const handleRestoreTrash = (trashId: string) => {
     const tr = state.trash.find((t) => t.id === trashId);
     if (!tr) return;
+    const ops: Promise<unknown>[] = [deleteCloudDoc(COLLECTIONS.trash, trashId)];
+
+    if (tr.entityType === 'staff') {
+      ops.push(updateCloudDoc(COLLECTIONS.staff, tr.entityId, { active: true, status: 'Active', resignedAt: null }));
+    } else if (tr.entityType === 'payment') {
+      ops.push(updateCloudDoc(COLLECTIONS.payments, tr.entityId, { deletedAt: null, deletedBy: null }));
+    } else if (tr.entityType === 'editor_work' || tr.entityType === 'dev_project') {
+      ops.push(updateCloudDoc(COLLECTIONS.workLogs, tr.entityId, { deletedAt: null }));
+    } else if (tr.entityType === 'lead_batch') {
+      ops.push(updateCloudDoc(COLLECTIONS.editorLeads, tr.entityId, { deletedAt: null }));
+    }
+
     setState((prev) => ({
       ...prev,
       staff:
@@ -685,7 +1006,10 @@ export function App() {
           : prev.businessListings,
       trash: prev.trash.filter((t) => t.id !== trashId),
     }));
-    showToast('Record restored');
+
+    Promise.all(ops)
+      .then(() => showToast('Record restored & synced'))
+      .catch((err) => handleCloudWriteError('restore record', err));
   };
 
   const handleRequestPurgeTrash = (trashId: string) => {
@@ -697,8 +1021,20 @@ export function App() {
       impactNote: tr.impactPaise ? `Financial impact: ${formatINR(tr.impactPaise)}.` : undefined,
       confirmLabel: 'Purge Forever',
       execute: () => {
+        const ops: Promise<unknown>[] = [deleteCloudDoc(COLLECTIONS.trash, trashId)];
+        if (tr.entityType === 'payment') {
+          ops.push(deleteCloudDoc(COLLECTIONS.payments, tr.entityId));
+        } else if (tr.entityType === 'editor_work' || tr.entityType === 'dev_project') {
+          ops.push(deleteCloudDoc(COLLECTIONS.workLogs, tr.entityId));
+        } else if (tr.entityType === 'lead_batch') {
+          ops.push(deleteCloudDoc(COLLECTIONS.editorLeads, tr.entityId));
+        } else if (tr.entityType === 'staff') {
+          ops.push(deleteCloudDoc(COLLECTIONS.staff, tr.entityId));
+        }
+
         setState((prev) => ({
           ...prev,
+          staff: tr.entityType === 'staff' ? prev.staff.filter((s) => s.id !== tr.entityId) : prev.staff,
           payments: tr.entityType === 'payment' ? prev.payments.filter((p) => p.id !== tr.entityId) : prev.payments,
           editorWork: tr.entityType === 'editor_work' ? prev.editorWork.filter((e) => e.id !== tr.entityId) : prev.editorWork,
           devProjects: tr.entityType === 'dev_project' ? prev.devProjects.filter((e) => e.id !== tr.entityId) : prev.devProjects,
@@ -706,9 +1042,22 @@ export function App() {
           businessListings: tr.entityType === 'lead_batch' ? prev.businessListings.filter((l) => l.batchId !== tr.entityId) : prev.businessListings,
           trash: prev.trash.filter((t) => t.id !== trashId),
         }));
-        showToast('Permanently purged');
+
+        Promise.all(ops)
+          .then(() => showToast('Permanently purged from cloud'))
+          .catch((err) => handleCloudWriteError('purge record', err));
       },
     });
+  };
+
+  const handleUpdateSettings = (patch: Partial<AppSettings>, toastMsg?: string) => {
+    const nextSettings: AppSettings = { ...state.settings, ...patch };
+    setState((prev) => ({ ...prev, settings: nextSettings }));
+    syncSettingsToCloud(nextSettings, state.nextStaffNumber)
+      .then(() => {
+        if (toastMsg) showToast(toastMsg);
+      })
+      .catch((err) => handleCloudWriteError('settings', err));
   };
 
   const handleCopyText = (text: string, label: string) => {
@@ -733,13 +1082,20 @@ export function App() {
 
   const unreadMessagesCount = state.messages.filter((m) => !m.readByOwner).length;
 
-  // Direct route support for /attendance/<staff-id>/<token> (works on Vercel via vercel.json rewrite)
+  // Direct route support for /attendance/<staff-id>/<token>
   const routeMatch = window.location.pathname.match(/^\/attendance\/([^/]+)\/?([^/]*)$/);
   if (routeMatch) {
     const routeStaffId = decodeURIComponent(routeMatch[1]).toUpperCase();
     const matchedStaff =
       state.staff.find((s) => s.active && s.id.toUpperCase() === routeStaffId) ||
       state.staff[0];
+    if (syncStatus === 'connecting' && !matchedStaff) {
+      return (
+        <div className="app-shell" style={{ padding: 24, textAlign: 'center' }}>
+          Loading staff profile from cloud...
+        </div>
+      );
+    }
     if (matchedStaff) {
       return (
         <DirectAttendancePage
@@ -759,6 +1115,13 @@ export function App() {
     const matchedStaff =
       state.staff.find((s) => s.active && s.id.toUpperCase() === routeStaffId) ||
       state.staff[0];
+    if (syncStatus === 'connecting' && !matchedStaff) {
+      return (
+        <div className="app-shell" style={{ padding: 24, textAlign: 'center' }}>
+          Loading staff data from cloud...
+        </div>
+      );
+    }
     if (matchedStaff) {
       return (
         <DataLinksView
@@ -767,49 +1130,7 @@ export function App() {
           initialOpenedStaff={matchedStaff}
           standaloneMode
           onCopyText={handleCopyText}
-          onSubmitEditorListings={(
-            editorStaffId,
-            date,
-            defaultCity,
-            defaultCategory,
-            rawText,
-            drafts
-          ) => {
-            const batchId = generateId('batch');
-            const nowIso = new Date().toISOString();
-            const distinctPhones = new Set(
-              drafts.map((d) => normalizeIndianPhone(d.phone)).filter(Boolean)
-            ).size;
-            setState((prev) => ({
-              ...prev,
-              leadBatches: [
-                {
-                  id: batchId,
-                  date,
-                  editorStaffId,
-                  defaultCity,
-                  defaultCategory,
-                  rawText,
-                  listingCount: drafts.length,
-                  distinctPhoneCount: distinctPhones,
-                  idempotencyKey: generateId('idem'),
-                  serverTimestamp: nowIso,
-                },
-                ...prev.leadBatches,
-              ],
-              businessListings: [
-                ...drafts.map((d) => ({
-                  id: generateId('bl'),
-                  batchId,
-                  date,
-                  editorStaffId,
-                  ...d,
-                  serverTimestamp: nowIso,
-                })),
-                ...prev.businessListings,
-              ],
-            }));
-          }}
+          onSubmitEditorListings={handleSubmitEditorListings}
           onAddEditorWork={handleAddEditorWork}
           onSendMessage={handleSendMessage}
         />
@@ -829,7 +1150,6 @@ export function App() {
     <div className="app-shell" data-section={activeTab}>
       <header className="topbar">
         <div className="topbar-inner">
-          {/* Clean WORLDBUILDING wordmark — no Earths, no fire */}
           <div className="brand-mark">
             <span
               style={{
@@ -900,13 +1220,9 @@ export function App() {
               aria-checked={state.settings.theme !== 'wb-light'}
               className={`toggle-switch ${state.settings.theme !== 'wb-light' ? 'on' : ''}`}
               onClick={() =>
-                setState((prev) => ({
-                  ...prev,
-                  settings: {
-                    ...prev.settings,
-                    theme: prev.settings.theme === 'wb-light' ? 'cred-dark' : 'wb-light',
-                  },
-                }))
+                handleUpdateSettings({
+                  theme: state.settings.theme === 'wb-light' ? 'cred-dark' : 'wb-light',
+                })
               }
               title="Toggle Soft Light / Deep Charcoal Dark Mode"
               aria-label="Toggle Light and Dark Mode"
@@ -918,6 +1234,17 @@ export function App() {
       </header>
 
       <main className="main-content">
+        {syncStatus === 'connecting' && (
+          <div className="notice" style={{ marginBottom: 10, fontSize: 12 }}>
+            Connecting to Firebase Firestore for live cloud sync…
+          </div>
+        )}
+        {syncStatus === 'error' && syncError && (
+          <div className="notice notice-danger" style={{ marginBottom: 10, fontSize: 12 }}>
+            {syncError}
+          </div>
+        )}
+
         {activeTab === 'home' && (
           <HomeView
             state={state}
@@ -978,28 +1305,30 @@ export function App() {
             onFinalizeSalarySlip={handleFinalizeSalarySlip}
             onRestoreSalaryCycle={handleRestoreSalaryCycle}
             onAddEmergency={(staffId, date, amountPaise, note) => {
+              const entry: EmergencyEntry = {
+                id: generateId('em'),
+                staffId,
+                date,
+                amountPaise,
+                note,
+                createdAtUtc: new Date().toISOString(),
+              };
               setState((prev) => ({
                 ...prev,
-                emergencyEntries: [
-                  ...(prev.emergencyEntries || []),
-                  {
-                    id: generateId('em'),
-                    staffId,
-                    date,
-                    amountPaise,
-                    note,
-                    createdAtUtc: new Date().toISOString(),
-                  },
-                ],
+                emergencyEntries: [...(prev.emergencyEntries || []), entry],
               }));
-              showToast(`Emergency ${formatINR(amountPaise)} synced to Salary Slip`);
+              syncEmergencyToCloud(entry)
+                .then(() => showToast(`Emergency ${formatINR(amountPaise)} synced`))
+                .catch((err) => handleCloudWriteError('emergency entry', err));
             }}
             onDeleteEmergency={(id) => {
               setState((prev) => ({
                 ...prev,
                 emergencyEntries: (prev.emergencyEntries || []).filter((e) => e.id !== id),
               }));
-              showToast('Emergency entry removed');
+              deleteCloudDoc(COLLECTIONS.emergencyEntries, id)
+                .then(() => showToast('Emergency entry removed'))
+                .catch((err) => handleCloudWriteError('emergency delete', err));
             }}
           />
         )}
@@ -1014,15 +1343,21 @@ export function App() {
             onRecordPunch={handleRecordPunch}
             onSubmitExceptionReason={() => {}}
             onOwnerOverrideAttendance={(recordId, status) => {
+              const target = state.attendance.find((a) => a.id === recordId);
+              if (!target) return;
+              const updated: AttendanceRecord = {
+                ...target,
+                ownerOverrideStatus: status,
+                exceptionStatus: 'Approved',
+                revision: target.revision + 1,
+              };
               setState((prev) => ({
                 ...prev,
-                attendance: prev.attendance.map((a) =>
-                  a.id === recordId
-                    ? { ...a, ownerOverrideStatus: status, exceptionStatus: 'Approved', revision: a.revision + 1 }
-                    : a
-                ),
+                attendance: prev.attendance.map((a) => (a.id === recordId ? updated : a)),
               }));
-              showToast(`Attendance marked ${status}`);
+              syncAttendanceToCloud(updated)
+                .then(() => showToast(`Attendance marked ${status}`))
+                .catch((err) => handleCloudWriteError('attendance override', err));
             }}
             onSendMessage={handleSendMessage}
           />
@@ -1033,57 +1368,7 @@ export function App() {
             state={state}
             selectedDate={selectedDate}
             onCopyText={handleCopyText}
-            onSubmitEditorListings={(
-              editorStaffId,
-              date,
-              defaultCity,
-              defaultCategory,
-              rawText,
-              drafts: ParsedListingDraft[]
-            ) => {
-              const batchId = generateId('batch');
-              const nowIso = new Date().toISOString();
-              const distinctPhones = new Set(
-                drafts.map((d) => normalizeIndianPhone(d.phone)).filter(Boolean)
-              ).size;
-              setState((prev) => ({
-                ...prev,
-                leadBatches: [
-                  {
-                    id: batchId,
-                    date,
-                    editorStaffId,
-                    defaultCity,
-                    defaultCategory,
-                    rawText,
-                    listingCount: drafts.length,
-                    distinctPhoneCount: distinctPhones,
-                    idempotencyKey: generateId('idem'),
-                    serverTimestamp: nowIso,
-                  },
-                  ...prev.leadBatches,
-                ],
-                businessListings: [
-                  ...drafts.map((d) => ({
-                    id: generateId('bl'),
-                    batchId,
-                    date,
-                    editorStaffId,
-                    ...d,
-                    serverTimestamp: nowIso,
-                  })),
-                  ...prev.businessListings,
-                ],
-                auditLog: appendAudit(
-                  prev,
-                  'EDITOR_BATCH_SUBMIT',
-                  'lead_batch',
-                  batchId,
-                  `${editorStaffId} submitted ${drafts.length} listings.`
-                ),
-              }));
-              showToast(`Submitted ${drafts.length} listings to Owner`);
-            }}
+            onSubmitEditorListings={handleSubmitEditorListings}
             onAddEditorWork={handleAddEditorWork}
             onSendMessage={handleSendMessage}
           />
@@ -1093,15 +1378,22 @@ export function App() {
           <LiveGpsView
             state={state}
             onToggleConsent={(staffId) => {
+              const existing = state.liveLocations.find((l) => l.staffId === staffId);
+              if (!existing) return;
+              const updated: LiveLocationPing = {
+                ...existing,
+                sharingEnabled: !existing.sharingEnabled,
+                updatedAtUtc: new Date().toISOString(),
+              };
               setState((prev) => ({
                 ...prev,
                 liveLocations: prev.liveLocations.map((l) =>
-                  l.staffId === staffId
-                    ? { ...l, sharingEnabled: !l.sharingEnabled, updatedAtUtc: new Date().toISOString() }
-                    : l
+                  l.staffId === staffId ? updated : l
                 ),
               }));
-              showToast('Updated GPS sharing consent');
+              syncLiveLocationToCloud(updated)
+                .then(() => showToast('Updated GPS sharing consent'))
+                .catch((err) => handleCloudWriteError('GPS consent', err));
             }}
           />
         )}
@@ -1122,72 +1414,80 @@ export function App() {
                 confirmLabel: 'Move to Recycle Bin',
                 execute: () => {
                   const nowIso = new Date().toISOString();
-                  setState((prev) => {
-                    const batch = prev.leadBatches.find((b) => b.id === batchId);
-                    return {
-                      ...prev,
-                      leadBatches: prev.leadBatches.map((b) =>
-                        b.id === batchId ? { ...b, deletedAt: nowIso } : b
-                      ),
-                      businessListings: prev.businessListings.map((l) =>
-                        l.batchId === batchId ? { ...l, deletedAt: nowIso } : l
-                      ),
-                      trash: batch
-                        ? [
-                            {
-                              id: generateId('tr'),
-                              entityType: 'lead_batch',
-                              entityId: batchId,
-                              label: `Editor batch ${batch.defaultCity || batch.date} (${batch.listingCount})`,
-                              deletedAt: nowIso,
-                              reason: 'Deleted batch',
-                              snapshot: batch,
-                            },
-                            ...prev.trash,
-                          ]
-                        : prev.trash,
-                    };
-                  });
-                  showToast('Moved to Recycle Bin');
+                  const batch = state.leadBatches.find((b) => b.id === batchId);
+                  if (!batch) return;
+                  const trashItem: TrashRecord = {
+                    id: generateId('tr'),
+                    entityType: 'lead_batch',
+                    entityId: batchId,
+                    label: `Editor batch ${batch.defaultCity || batch.date} (${batch.listingCount})`,
+                    deletedAt: nowIso,
+                    reason: 'Deleted batch',
+                    snapshot: batch,
+                  };
+                  setState((prev) => ({
+                    ...prev,
+                    leadBatches: prev.leadBatches.map((b) =>
+                      b.id === batchId ? { ...b, deletedAt: nowIso } : b
+                    ),
+                    businessListings: prev.businessListings.map((l) =>
+                      l.batchId === batchId ? { ...l, deletedAt: nowIso } : l
+                    ),
+                    trash: [trashItem, ...prev.trash],
+                  }));
+                  Promise.all([
+                    updateCloudDoc(COLLECTIONS.editorLeads, batchId, { deletedAt: nowIso }),
+                    syncTrashToCloud(trashItem),
+                  ])
+                    .then(() => showToast('Moved to Recycle Bin'))
+                    .catch((err) => handleCloudWriteError('lead batch delete', err));
                 },
               });
             }}
-            onUpdateBranches={(branches: OfficeBranch[]) => {
-              setState((prev) => ({ ...prev, settings: { ...prev.settings, branches } }));
-              showToast('Branch settings saved');
-            }}
-            onUpdateMinHours={(minFullDayHours: number) => {
-              setState((prev) => ({ ...prev, settings: { ...prev.settings, minFullDayHours } }));
-              showToast(`Min full-day hours: ${minFullDayHours}h`);
-            }}
-            onUpdateTheme={(theme: ThemeMode) => {
-              setState((prev) => ({ ...prev, settings: { ...prev.settings, theme } }));
-            }}
-            onUpdateFounderName={(founderName: string) => {
-              setState((prev) => ({ ...prev, settings: { ...prev.settings, founderName } }));
-              showToast('Founder name updated');
-            }}
+            onUpdateBranches={(branches: OfficeBranch[]) =>
+              handleUpdateSettings({ branches }, 'Branch settings synced')
+            }
+            onUpdateMinHours={(minFullDayHours: number) =>
+              handleUpdateSettings({ minFullDayHours }, `Min full-day hours: ${minFullDayHours}h`)
+            }
+            onUpdateTheme={(theme: ThemeMode) => handleUpdateSettings({ theme })}
+            onUpdateFounderName={(founderName: string) =>
+              handleUpdateSettings({ founderName }, 'Founder name synced')
+            }
             onAddLeadership={(member: LeadershipMember) => {
               setState((prev) => ({ ...prev, leadership: [...prev.leadership, member] }));
-              showToast(`Added ${member.roleTitle}`);
+              syncLeadershipToCloud(member)
+                .then(() => showToast(`Added & synced ${member.roleTitle}`))
+                .catch((err) => handleCloudWriteError('leadership add', err));
             }}
             onRemoveLeadership={(id: string) => {
               setState((prev) => ({
                 ...prev,
                 leadership: prev.leadership.filter((l) => l.id !== id),
               }));
-              showToast('Leader removed');
+              deleteCloudDoc(COLLECTIONS.leadership, id)
+                .then(() => showToast('Leader removed'))
+                .catch((err) => handleCloudWriteError('leadership remove', err));
             }}
             onMarkMessageRead={(id: string) => {
               setState((prev) => ({
                 ...prev,
                 messages: prev.messages.map((m) => (m.id === id ? { ...m, readByOwner: true } : m)),
               }));
+              updateCloudDoc(COLLECTIONS.messages, id, {
+                readByOwner: true,
+                isRead: true,
+              }).catch((err) => handleCloudWriteError('mark message read', err));
             }}
             onResetPreviewData={() => {
-              localStorage.removeItem(STORAGE_KEY);
-              setState(createSeedState());
-              showToast('Preview data reset');
+              const seeded = createSeedState();
+              setState(seeded);
+              Promise.all([
+                ...seeded.staff.map((m) => syncStaffToCloud(m)),
+                syncSettingsToCloud(seeded.settings, seeded.nextStaffNumber),
+              ])
+                .then(() => showToast('Seeded Non-IT staff to Firestore'))
+                .catch((err) => handleCloudWriteError('seed staff', err));
             }}
             onOpenStaffProfile={(id) => {
               setSelectedStaffId(id);
@@ -1246,41 +1546,27 @@ export function App() {
         confirmLabel={pendingAction?.confirmLabel}
         settings={state.settings}
         onUpdatePasswordConfig={(salt, hash) => {
-          setState((prev) => ({
-            ...prev,
-            settings: {
-              ...prev.settings,
-              deletionPasswordSalt: salt,
-              deletionPasswordHash: hash,
-              deletionPasswordUpdatedAt: new Date().toISOString(),
-              failedPasswordAttempts: 0,
-              passwordLockedUntilUtc: undefined,
-            },
-          }));
+          handleUpdateSettings({
+            deletionPasswordSalt: salt,
+            deletionPasswordHash: hash,
+            deletionPasswordUpdatedAt: new Date().toISOString(),
+            failedPasswordAttempts: 0,
+            passwordLockedUntilUtc: undefined,
+          });
         }}
         onRecordFailedAttempt={() => {
-          setState((prev) => {
-            const attempts = prev.settings.failedPasswordAttempts + 1;
-            return {
-              ...prev,
-              settings: {
-                ...prev.settings,
-                failedPasswordAttempts: attempts,
-                passwordLockedUntilUtc:
-                  attempts >= 5 ? new Date(Date.now() + 60 * 1000).toISOString() : undefined,
-              },
-            };
+          const attempts = state.settings.failedPasswordAttempts + 1;
+          handleUpdateSettings({
+            failedPasswordAttempts: attempts,
+            passwordLockedUntilUtc:
+              attempts >= 5 ? new Date(Date.now() + 60 * 1000).toISOString() : undefined,
           });
         }}
         onResetFailedAttempts={() => {
-          setState((prev) => ({
-            ...prev,
-            settings: {
-              ...prev.settings,
-              failedPasswordAttempts: 0,
-              passwordLockedUntilUtc: undefined,
-            },
-          }));
+          handleUpdateSettings({
+            failedPasswordAttempts: 0,
+            passwordLockedUntilUtc: undefined,
+          });
         }}
         onConfirm={() => {
           const fn = pendingAction?.execute;
@@ -1292,7 +1578,6 @@ export function App() {
 
       {toast && <div className="toast" role="status">{toast}</div>}
 
-      {/* Owner-only Steve / Captain Rogers Voice AI Assistant & Cyber-Green HUD */}
       <SteveAssistant
         state={state}
         selectedDate={selectedDate}

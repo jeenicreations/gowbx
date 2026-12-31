@@ -165,3 +165,13 @@ export function createSeedState(): AppState {
     },
   };
 }
+
+/** Empty shell state before Firestore onSnapshot delivers live cloud records. */
+export function createEmptyState(): AppState {
+  const base = createSeedState();
+  return {
+    ...base,
+    nextStaffNumber: 1,
+    staff: [],
+  };
+}

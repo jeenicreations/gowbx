@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Video,
   Volume2,
@@ -12,6 +12,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { AppState } from '../types';
+import { COLLECTIONS, setCloudDoc, subscribeDocument } from '../lib/firebaseSync';
 
 export interface CctvConfig {
   branch1Url: string;
@@ -20,22 +21,12 @@ export interface CctvConfig {
   consentNoticeEnabled: boolean;
 }
 
-const CCTV_STORAGE_KEY = 'wb-cctv-config-v1';
-
-function loadCctvConfig(): CctvConfig {
-  try {
-    const raw = localStorage.getItem(CCTV_STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as CctvConfig;
-  } catch {
-    // ignore
-  }
-  return {
-    branch1Url: '',
-    branch2Url: '',
-    aiEndpointUrl: '',
-    consentNoticeEnabled: true,
-  };
-}
+const DEFAULT_CCTV_CONFIG: CctvConfig = {
+  branch1Url: '',
+  branch2Url: '',
+  aiEndpointUrl: '',
+  consentNoticeEnabled: true,
+};
 
 interface CctvMonitorViewProps {
   state: AppState;
@@ -49,8 +40,15 @@ export const CctvMonitorView: React.FC<CctvMonitorViewProps> = ({
   onToast,
 }) => {
   const [branchId, setBranchId] = useState(state.settings.branches[0]?.id || 'ongole-branch-1');
-  const [config, setConfig] = useState<CctvConfig>(loadCctvConfig);
+  const [config, setConfig] = useState<CctvConfig>(DEFAULT_CCTV_CONFIG);
   const [showSetup, setShowSetup] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeDocument<CctvConfig>(COLLECTIONS.settings, 'cameras', (docData) => {
+      if (docData) setConfig({ ...DEFAULT_CCTV_CONFIG, ...docData });
+    });
+    return () => unsub();
+  }, []);
   const [muted, setMuted] = useState(true);
   const [connStatus, setConnStatus] = useState<'LIVE' | 'RECONNECTING' | 'OFFLINE'>('OFFLINE');
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -63,12 +61,11 @@ export const CctvMonitorView: React.FC<CctvMonitorViewProps> = ({
 
   const saveConfig = (next: CctvConfig) => {
     setConfig(next);
-    try {
-      localStorage.setItem(CCTV_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-    onToast('CCTV settings saved');
+    setCloudDoc(COLLECTIONS.settings, 'cameras', next as unknown as Record<string, unknown>)
+      .then(() => onToast('CCTV settings synced to cloud'))
+      .catch((err) =>
+        onToast(`Failed to sync CCTV settings: ${err instanceof Error ? err.message : 'error'}`)
+      );
   };
 
   const handleSnapshot = () => {
