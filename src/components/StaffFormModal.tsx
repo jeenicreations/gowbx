@@ -10,6 +10,8 @@ import {
   StaffRole,
 } from '../types';
 import { formatStaffId, getTodayIST } from '../utils/format';
+import { isFirebaseConfigured } from '../lib/firebase';
+import { uploadPrivateDataUrl } from '../lib/firebaseSync';
 
 const PHONE_BRANDS: PhoneBrand[] = [
   'Samsung', 'Apple', 'Vivo', 'OPPO', 'Xiaomi / Redmi', 'realme',
@@ -100,6 +102,9 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   const [aadhaarFrontUrl, setAadhaarFrontUrl] = useState('');
   const [aadhaarBackUrl, setAadhaarBackUrl] = useState('');
   const [aadhaarError, setAadhaarError] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [photoSuccess, setPhotoSuccess] = useState('');
   const [phoneBrand, setPhoneBrand] = useState<PhoneBrand>('Samsung');
   const [phoneBrandCustom, setPhoneBrandCustom] = useState('');
   const [phoneSeries, setPhoneSeries] = useState('');
@@ -229,6 +234,9 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       setTrainingPaid(true);
     }
     setAadhaarError('');
+    setPhotoError('');
+    setPhotoSuccess('');
+    setPhotoUploading(false);
   }, [open, mode, editingStaff]);
 
   if (!open) return null;
@@ -273,13 +281,106 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
     }
   };
 
-  const handlePortraitUpload = (file?: File) => {
+  /**
+   * Compress & resize any image (JPG, JPEG, PNG, WEBP, HEIC) on client-side HTML5 Canvas
+   * to max 800px width/height at JPEG quality 0.7 before saving as Base64 or uploading to Firebase Storage.
+   */
+  const compressImageToJpeg = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+      reader.onload = () => {
+        const rawUrl = reader.result as string;
+        const img = new Image();
+        img.onerror = () =>
+          reject(
+            new Error(
+              'This image format (e.g. HEIC on unsupported browser) could not be processed. Please try JPG, PNG, or WEBP.'
+            )
+          );
+        img.onload = () => {
+          const MAX_DIM = 800;
+          let { width, height } = img;
+          if (width > MAX_DIM || height > MAX_DIM) {
+            if (width >= height) {
+              height = Math.round((height * MAX_DIM) / width);
+              width = MAX_DIM;
+            } else {
+              width = Math.round((width * MAX_DIM) / height);
+              height = MAX_DIM;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Image compression failed (Canvas unavailable).'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.7);
+          resolve(compressedDataUrl);
+        };
+        img.src = rawUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const handlePortraitUpload = async (file?: File) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setPortraitUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    setPhotoError('');
+    setPhotoSuccess('');
+
+    const extOk = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+    const mimeOk = file.type.startsWith('image/') || file.type === '';
+    if (!mimeOk && !extOk) {
+      setPhotoError('Unsupported file type. Please choose a JPG, JPEG, PNG, WEBP, or HEIC image.');
+      return;
+    }
+
+    // Show instant preview thumbnail immediately while compressing/uploading
+    const tempObjectUrl = URL.createObjectURL(file);
+    setPortraitUrl(tempObjectUrl);
+    setPhotoUploading(true);
+
+    try {
+      const compressedDataUrl = await compressImageToJpeg(file);
+      // Update live preview to compressed image
+      setPortraitUrl(compressedDataUrl);
+      URL.revokeObjectURL(tempObjectUrl);
+
+      if (isFirebaseConfigured) {
+        const targetId =
+          mode === 'edit' && editingStaff ? editingStaff.id : formatStaffId(nextStaffNumber);
+        try {
+          const cloudUrl = await uploadPrivateDataUrl(
+            `staff/${targetId}/portrait/${Date.now()}.jpg`,
+            compressedDataUrl
+          );
+          if (cloudUrl) {
+            setPortraitUrl(cloudUrl);
+            setPhotoSuccess('Photo compressed & uploaded to Firebase Storage.');
+          } else {
+            setPhotoSuccess('Photo compressed & saved locally.');
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Storage upload failed.';
+          setPhotoError(
+            `Photo saved locally, but Firebase Storage upload failed (${msg}). Check network or Storage rules.`
+          );
+        }
+      } else {
+        setPhotoSuccess('Photo compressed (max 800px) & ready to save.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to process image.';
+      setPhotoError(msg);
+      setPortraitUrl(editingStaff?.portraitUrl || '');
+      URL.revokeObjectURL(tempObjectUrl);
+    } finally {
+      setPhotoUploading(false);
+    }
   };
 
   // High-resolution sharp image validation for Front & Back Aadhaar
@@ -404,7 +505,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="stack">
-          {/* Portrait: Side-by-side Camera & Gallery buttons */}
+          {/* Portrait: Gallery & Camera picker (NO capture attribute so phone gallery opens cleanly) */}
           <div className="surface-alt row-wrap" style={{ gap: 12 }}>
             <img
               src={portraitUrl || makeInitialsAvatar(fullName)}
@@ -412,28 +513,35 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
               className="avatar avatar-lg"
             />
             <div className="stack-sm" style={{ flex: 1, minWidth: 180 }}>
-              <div style={{ fontSize: 12, fontWeight: 700 }}>Profile Photo</div>
-              <div className="row" style={{ gap: 8 }}>
-                <label className="btn btn-secondary btn-sm" style={{ flex: 1 }}>
-                  <Upload size={14} /> Camera
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="user"
-                    style={{ display: 'none' }}
-                    onChange={(e) => handlePortraitUpload(e.target.files?.[0])}
-                  />
-                </label>
-                <label className="btn btn-secondary btn-sm" style={{ flex: 1 }}>
-                  <Upload size={14} /> Gallery
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => handlePortraitUpload(e.target.files?.[0])}
-                  />
-                </label>
+              <div style={{ fontSize: 12, fontWeight: 700 }}>
+                Profile Photo (JPG, PNG, JPEG, WEBP, HEIC)
               </div>
+              <label
+                className="btn btn-secondary btn-sm"
+                style={{ width: 'fit-content', opacity: photoUploading ? 0.6 : 1 }}
+              >
+                <Upload size={14} /> {photoUploading ? 'Compressing / Uploading…' : 'Choose Photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  disabled={photoUploading}
+                  onChange={(e) => {
+                    handlePortraitUpload(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              {photoSuccess && (
+                <div style={{ fontSize: 11, color: '#047857', fontWeight: 600 }}>
+                  {photoSuccess}
+                </div>
+              )}
+              {photoError && (
+                <div className="notice notice-danger" style={{ fontSize: 11, padding: '6px 9px' }}>
+                  {photoError}
+                </div>
+              )}
             </div>
           </div>
 
