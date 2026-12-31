@@ -11,7 +11,7 @@ import {
 } from '../types';
 import { formatStaffId, getTodayIST } from '../utils/format';
 import { isFirebaseConfigured } from '../lib/firebase';
-import { uploadPrivateFile } from '../lib/firebaseSync';
+import { COLLECTIONS, updateCloudDoc, uploadPrivateFileWithProgress } from '../lib/firebaseSync';
 
 const PHONE_BRANDS: PhoneBrand[] = [
   'Samsung', 'Apple', 'Vivo', 'OPPO', 'Xiaomi / Redmi', 'realme',
@@ -105,6 +105,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   const [aadhaarError, setAadhaarError] = useState('');
   const [aadhaarSuccess, setAadhaarSuccess] = useState('');
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState(0);
   const [photoError, setPhotoError] = useState('');
   const [photoSuccess, setPhotoSuccess] = useState('');
   const [phoneBrand, setPhoneBrand] = useState<PhoneBrand>('Samsung');
@@ -241,6 +242,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
     setPhotoError('');
     setPhotoSuccess('');
     setPhotoUploading(false);
+    setPhotoProgress(0);
   }, [open, mode, editingStaff]);
 
   if (!open) return null;
@@ -297,25 +299,36 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   };
 
+  const formatStorageError = (err: unknown): string => {
+    const code = (err as { code?: string })?.code;
+    const message =
+      err instanceof Error
+        ? err.message
+        : typeof err === 'object' && err !== null && 'message' in err
+        ? String((err as { message: unknown }).message)
+        : String(err);
+    return code ? `${code}: ${message}` : message;
+  };
+
   /**
-   * Upload FULL ORIGINAL / UNCOMPRESSED image directly to Firebase Storage:
+   * Upload FULL ORIGINAL / UNCOMPRESSED image directly to Firebase Storage with progress:
    * staff_docs/{staffId}/face_photo.{ext}
-   * Never compresses, never resizes, never saves Base64 inside Firestore.
    */
   const handlePortraitUpload = async (file?: File) => {
     if (!file) return;
     setPhotoError('');
     setPhotoSuccess('');
+    setPhotoProgress(0);
 
     const extOk = /\.(jpe?g|png|webp|heic|heif|bmp|tiff?)$/i.test(file.name);
     const mimeOk = file.type.startsWith('image/') || file.type === '';
     if (!mimeOk && !extOk) {
-      setPhotoError('Unsupported file type. Please choose an image file (JPG, PNG, WEBP, HEIC, etc.).');
+      setPhotoError('Unsupported file type. Please choose JPG, PNG, HEIC, or WEBP.');
       return;
     }
 
     if (!isFirebaseConfigured) {
-      setPhotoError('Firebase Storage is not configured. Cannot upload full-resolution photo.');
+      setPhotoError('storage/not-configured: Firebase Storage is not configured.');
       return;
     }
 
@@ -329,17 +342,25 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
     const storagePath = `staff_docs/${targetId}/face_photo.${ext}`;
 
     try {
-      const downloadUrl = await uploadPrivateFile(storagePath, file);
-      if (!downloadUrl) {
-        throw new Error('Firebase Storage did not return a download URL.');
-      }
+      const downloadUrl = await uploadPrivateFileWithProgress(storagePath, file, (pct) => {
+        setPhotoProgress(pct);
+      });
       setPortraitUrl(downloadUrl);
+
+      // Immediately persist facePhotoUrl & portraitUrl when editing an existing staff record
+      if (mode === 'edit' && editingStaff) {
+        await updateCloudDoc(COLLECTIONS.staff, editingStaff.id, {
+          facePhotoUrl: downloadUrl,
+          portraitUrl: downloadUrl,
+        });
+      }
+
       setPhotoSuccess(
-        `Original quality uploaded (${formatFileSize(file.size)}) → ${storagePath}`
+        `Uploaded (${formatFileSize(file.size)}) & saved to Firestore!`
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Storage upload failed.';
-      setPhotoError(`Upload failed: ${msg}. Check internet connection and Firebase Storage rules.`);
+      console.error('[Storage] Face photo upload failed:', err);
+      setPhotoError(`Upload failed — ${formatStorageError(err)}`);
       setPortraitUrl(editingStaff?.portraitUrl || '');
     } finally {
       URL.revokeObjectURL(tempObjectUrl);
@@ -351,7 +372,6 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
    * Upload FULL ORIGINAL / UNCOMPRESSED Aadhaar Front/Back image directly to Firebase Storage:
    * staff_docs/{staffId}/aadhaar_front.{ext}
    * staff_docs/{staffId}/aadhaar_back.{ext}
-   * Zero compression, zero resizing, zero Base64 inside Firestore.
    */
   const handleAadhaarUpload = async (side: 'front' | 'back', file?: File) => {
     if (!file) return;
@@ -359,7 +379,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
     setAadhaarSuccess('');
 
     if (!isFirebaseConfigured) {
-      setAadhaarError('Firebase Storage is not configured. Cannot upload Aadhaar document.');
+      setAadhaarError('storage/not-configured: Firebase Storage is not configured.');
       return;
     }
 
@@ -370,25 +390,34 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
 
     setAadhaarUploading(side);
     try {
-      const downloadUrl = await uploadPrivateFile(storagePath, file);
-      if (!downloadUrl) {
-        throw new Error('Firebase Storage did not return a download URL.');
-      }
+      const downloadUrl = await uploadPrivateFileWithProgress(storagePath, file);
       if (side === 'front') {
         setAadhaarFrontName(file.name);
         setAadhaarFrontUrl(downloadUrl);
+        if (mode === 'edit' && editingStaff) {
+          await updateCloudDoc(COLLECTIONS.staff, editingStaff.id, {
+            aadhaarFrontUrl: downloadUrl,
+            aadhaarFrontName: file.name,
+            aadhaarFrontUploaded: true,
+          });
+        }
       } else {
         setAadhaarBackName(file.name);
         setAadhaarBackUrl(downloadUrl);
+        if (mode === 'edit' && editingStaff) {
+          await updateCloudDoc(COLLECTIONS.staff, editingStaff.id, {
+            aadhaarBackUrl: downloadUrl,
+            aadhaarBackName: file.name,
+            aadhaarBackUploaded: true,
+          });
+        }
       }
       setAadhaarSuccess(
         `Aadhaar ${side} uploaded at FULL original quality (${formatFileSize(file.size)}).`
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Storage upload failed.';
-      setAadhaarError(
-        `Aadhaar ${side} upload failed: ${msg}. Check internet connection and Firebase Storage rules.`
-      );
+      console.error(`[Storage] Aadhaar ${side} upload failed:`, err);
+      setAadhaarError(`Aadhaar ${side} upload failed — ${formatStorageError(err)}`);
     } finally {
       setAadhaarUploading(null);
     }
@@ -503,7 +532,10 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
                 className="btn btn-secondary btn-sm"
                 style={{ width: 'fit-content', opacity: photoUploading ? 0.6 : 1 }}
               >
-                <Upload size={14} /> {photoUploading ? 'Uploading original to Storage…' : 'Choose Original Photo'}
+                <Upload size={14} />{' '}
+                {photoUploading
+                  ? `Uploading photo... ${photoProgress}%`
+                  : 'Choose Original Photo'}
                 <input
                   type="file"
                   accept="image/*"

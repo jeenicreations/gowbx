@@ -9,8 +9,8 @@ import {
   serverTimestamp,
   Unsubscribe,
 } from 'firebase/firestore';
-import { ref, uploadBytes, uploadString, getDownloadURL } from 'firebase/storage';
-import { db, storage, isFirebaseConfigured } from './firebase';
+import { ref, uploadBytes, uploadBytesResumable, uploadString, getDownloadURL } from 'firebase/storage';
+import { db, storage, auth, isFirebaseConfigured } from './firebase';
 import type {
   StaffMember,
   PaymentEntry,
@@ -360,9 +360,55 @@ export async function uploadPrivateFile(
   file: File | Blob
 ): Promise<string | null> {
   if (!isFirebaseConfigured || !storage) return null;
+  if (auth?.currentUser) {
+    await auth.currentUser.getIdToken(true);
+  }
   const fileRef = ref(storage, path);
   await uploadBytes(fileRef, file);
   return getDownloadURL(fileRef);
+}
+
+/**
+ * Upload binary file with live progress percentage (0..100) using uploadBytesResumable.
+ * Forces a fresh ID token before upload so Firebase Storage rules see the latest phone claim.
+ */
+export async function uploadPrivateFileWithProgress(
+  path: string,
+  file: File | Blob,
+  onProgress?: (percent: number) => void
+): Promise<string> {
+  if (!isFirebaseConfigured || !storage) {
+    throw new Error('storage/not-configured: Firebase Storage is not initialized.');
+  }
+  if (!auth?.currentUser) {
+    throw new Error('auth/not-signed-in: You must be signed in before uploading files.');
+  }
+  await auth.currentUser.getIdToken(true);
+
+  const fileRef = ref(storage, path);
+  return new Promise((resolve, reject) => {
+    const task = uploadBytesResumable(fileRef, file, {
+      contentType: file.type || 'image/jpeg',
+    });
+    task.on(
+      'state_changed',
+      (snap) => {
+        const pct = snap.totalBytes > 0 ? Math.round((snap.bytesTransferred / snap.totalBytes) * 100) : 0;
+        onProgress?.(pct);
+      },
+      (err) => {
+        reject(err);
+      },
+      async () => {
+        try {
+          const url = await getDownloadURL(task.snapshot.ref);
+          resolve(url);
+        } catch (err) {
+          reject(err);
+        }
+      }
+    );
+  });
 }
 
 /** Upload base64 data URL (camera snapshot) privately to Firebase Storage. */
