@@ -49,6 +49,28 @@ export interface FaceMatchResult {
 export const FACE_MISMATCH_MESSAGE =
   'Error: Attendance Not Done! Face does not match registered staff photo.';
 
+/** Extract a 128-d face descriptor once for caching in live camera scanners. */
+export async function extractFaceDescriptor(src: string): Promise<Float32Array | null> {
+  await loadFaceMatchModels();
+  const img = await loadImageElement(src);
+  const det = await faceapi.detectSingleFace(img).withFaceLandmarks().withFaceDescriptor();
+  return det ? det.descriptor : null;
+}
+
+/** Compare a live video frame directly against a cached 128-d reference descriptor. */
+export async function compareVideoFrameToDescriptor(
+  video: HTMLVideoElement,
+  refDescriptor: Float32Array
+): Promise<{ matched: boolean; distance: number }> {
+  const det = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
+  if (!det) return { matched: false, distance: 1 };
+  const distance = faceapi.euclideanDistance(refDescriptor, det.descriptor);
+  return {
+    matched: distance <= STRICT_MATCH_THRESHOLD,
+    distance: Number(distance.toFixed(3)),
+  };
+}
+
 /**
  * Strictly verify that a live camera selfie matches the employee's registered Staff Face Photo
  * using `face-api.js` 128-d embeddings and Euclidean Distance (threshold <= 0.48).

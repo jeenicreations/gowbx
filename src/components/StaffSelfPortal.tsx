@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -36,7 +36,7 @@ import {
 import { syncAttendanceToCloud, syncWorkLogToCloud } from '../lib/firebaseSync';
 import { playAttendanceSuccessChime } from '../lib/sound';
 import { verifyBiometric } from '../lib/biometric';
-import { verifyFaceMatch } from '../lib/faceMatch';
+import { FullScreenFaceScanner } from './FullScreenFaceScanner';
 
 interface YesterdayLeaderboard {
   date?: string;
@@ -84,24 +84,12 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
   const [logQty, setLogQty] = useState<string>('1');
   const [logMsg, setLogMsg] = useState<string>('');
 
-  // Attendance & camera state
+  // Attendance & full-screen scanner state
   const [punchBusy, setPunchBusy] = useState(false);
   const [punchMsg, setPunchMsg] = useState<string | null>(null);
   const [punchOk, setPunchOk] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraAction, setCameraAction] = useState<'in' | 'out'>('in');
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    setCameraOpen(false);
-  };
-
-  useEffect(() => () => stopCamera(), []);
 
   useEffect(() => {
     if (!db) return;
@@ -314,7 +302,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
     branches.find((b) => b.id === todayRec?.checkInBranchId) || branches[0];
   const shiftInfo = getBranchShiftInfo(assignedBranch);
 
-  const openFaceCamera = async (action: 'in' | 'out') => {
+  const openFaceCamera = (action: 'in' | 'out') => {
     setPunchMsg(null);
     setPunchOk(false);
 
@@ -325,54 +313,16 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
 
     setCameraAction(action);
     setCameraOpen(true);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user' },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) videoRef.current.srcObject = stream;
-    } catch {
-      setPunchMsg('Camera access denied. Allow camera permission for strict face verification.');
-      stopCamera();
-    }
   };
 
-  const completeFaceScanPunch = async () => {
+  const handleVerifiedScannerSubmit = async (snapshot: string) => {
     if (punchBusy) return;
     setPunchBusy(true);
     setPunchOk(false);
+    setCameraOpen(false);
 
     if (testMode) {
-      stopCamera();
-      await finalizePunch(cameraAction, false, 15.513118, 80.03592, 10, branches[0]);
-      return;
-    }
-
-    let snapshot = '';
-    if (videoRef.current && videoRef.current.videoWidth > 0) {
-      const c = document.createElement('canvas');
-      c.width = 480;
-      c.height = 480;
-      const ctx = c.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(videoRef.current, 0, 0, 480, 480);
-        snapshot = c.toDataURL('image/jpeg', 0.85);
-      }
-    }
-    stopCamera();
-
-    if (!snapshot) {
-      setPunchMsg('Error: Attendance Not Done! Could not capture live camera selfie.');
-      setPunchBusy(false);
-      return;
-    }
-
-    setPunchMsg('Verifying face match against your registered photo…');
-    const matchRes = await verifyFaceMatch(registeredFaceUrl, snapshot);
-    if (!matchRes.matched) {
-      setPunchMsg('Error: Attendance Not Done! Face does not match registered staff photo.');
-      setPunchBusy(false);
+      await finalizePunch(cameraAction, false, 15.513118, 80.03592, 10, branches[0], snapshot);
       return;
     }
 
@@ -775,35 +725,17 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
               </div>
             </div>
 
-            {cameraOpen && (
-              <div className="stack-sm" style={{ alignItems: 'center' }}>
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  style={{
-                    width: '100%',
-                    maxWidth: 280,
-                    borderRadius: 16,
-                    border: '2px solid #0F172A',
-                  }}
-                />
-                <div className="row" style={{ gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={punchBusy}
-                    onClick={completeFaceScanPunch}
-                  >
-                    <Camera size={14} /> Verify My Face ({cameraAction === 'in' ? 'Check-In' : 'Check-Out'})
-                  </button>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={stopCamera}>
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
+            <FullScreenFaceScanner
+              open={cameraOpen}
+              action={cameraAction}
+              staffName={staff.fullName}
+              staffId={staff.id}
+              registeredFaceUrl={registeredFaceUrl}
+              testMode={testMode}
+              busy={punchBusy}
+              onSubmit={handleVerifiedScannerSubmit}
+              onClose={() => setCameraOpen(false)}
+            />
 
             {punchMsg && (
               <div
