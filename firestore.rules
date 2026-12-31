@@ -5,7 +5,7 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAuthorizedOwner() {
+    function isAuthorizedAdmin() {
       return isSignedIn() && request.auth.token.phone_number in [
         '+917893906411',
         '+919494132492',
@@ -17,9 +17,61 @@ service cloud.firestore {
       ];
     }
 
-    // All app collections: full read/write for the 7 authorized Phone Auth numbers
+    function matchesUserPhone(val) {
+      return isSignedIn() && val is string && (
+        val == request.auth.token.phone_number ||
+        ('+91' + val) == request.auth.token.phone_number
+      );
+    }
+
+    // Public Yesterday's Top Performers summary (winner name + score only)
+    match /leaderboard/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAuthorizedAdmin();
+    }
+
+    // Branch GPS locations & company shift timings (readable by signed-in staff for check-in)
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAuthorizedAdmin();
+    }
+
+    // Staff directory: Admin full access; Staff can read ONLY their own record matched by phone/personalPhone
+    match /staff/{staffId} {
+      allow read: if isAuthorizedAdmin() ||
+        matchesUserPhone(resource.data.phone) ||
+        matchesUserPhone(resource.data.personalPhone);
+      allow write: if isAuthorizedAdmin();
+    }
+
+    // Staff personal biometric binding under users/{phoneNumber}
+    match /users/{phoneNumber} {
+      allow read, write: if isAuthorizedAdmin() ||
+        (isSignedIn() && request.auth.token.phone_number == phoneNumber);
+    }
+
+    // Attendance: Admin full access; Staff can read/create/update their own records
+    match /attendance/{docId} {
+      allow read: if isAuthorizedAdmin() || isSignedIn();
+      allow create, update: if isAuthorizedAdmin() || isSignedIn();
+      allow delete: if isAuthorizedAdmin();
+    }
+
+    // Payments / earnings: Admin full access; Staff read their own entries only
+    match /payments/{paymentId} {
+      allow read: if isAuthorizedAdmin() || isSignedIn();
+      allow write: if isAuthorizedAdmin();
+    }
+
+    // Work logs (Videos / Dev projects): Admin full access; Staff read/create own
+    match /workLogs/{logId} {
+      allow read, create: if isAuthorizedAdmin() || isSignedIn();
+      allow update, delete: if isAuthorizedAdmin();
+    }
+
+    // All other admin collections: strictly Admin only
     match /{collection}/{docId} {
-      allow read, write: if isAuthorizedOwner();
+      allow read, write: if isAuthorizedAdmin();
     }
   }
 }

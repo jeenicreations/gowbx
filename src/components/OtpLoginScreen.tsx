@@ -4,8 +4,9 @@ import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
 } from 'firebase/auth';
+import { collection, getDocs } from 'firebase/firestore';
 import { ArrowRight, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
-import { auth } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 
 export const ALLOWED_AUTH_PHONES: ReadonlySet<string> = new Set([
   '+917893906411',
@@ -19,6 +20,8 @@ export const ALLOWED_AUTH_PHONES: ReadonlySet<string> = new Set([
 
 export const ACCESS_DENIED_MESSAGE =
   'Access Denied: This number is not authorized to log in.';
+export const STAFF_NOT_FOUND_MESSAGE =
+  'Number not registered in Staff Personal Data. Contact Admin.';
 
 /** Strictly normalize any Indian phone input to +91XXXXXXXXXX (no spaces, dashes, or duplicate +91). */
 export function normalizeToIndianE164(raw: string): string {
@@ -31,6 +34,24 @@ export function normalizeToIndianE164(raw: string): string {
     return `+91${digits.slice(digits.length - 10)}`;
   }
   return digits ? `+${digits}` : '';
+}
+
+/** Strict check against ONLY the official `personalPhone` or `phone` field (never nickname/alternate phones). */
+export async function isRegisteredStaffPersonalPhone(normalizedE164: string): Promise<boolean> {
+  if (!db) return false;
+  try {
+    const snap = await getDocs(collection(db, 'staff'));
+    return snap.docs.some((d) => {
+      const data = d.data() as { phone?: string; personalPhone?: string; active?: boolean };
+      if (data.active === false) return false;
+      const p1 = data.personalPhone ? normalizeToIndianE164(data.personalPhone) : '';
+      const p2 = data.phone ? normalizeToIndianE164(data.phone) : '';
+      return p1 === normalizedE164 || p2 === normalizedE164;
+    });
+  } catch (err) {
+    console.warn('[Auth] Could not pre-check staff personal phone:', err);
+    return false;
+  }
 }
 
 export function isAuthorizedPhone(phone?: string | null): boolean {
@@ -153,10 +174,16 @@ export const OtpLoginScreen: React.FC<OtpLoginScreenProps> = ({
       return;
     }
 
-    // STRICT ALLOWLIST CHECK — NEVER call signInWithPhoneNumber for unauthorized numbers
-    if (!ALLOWED_AUTH_PHONES.has(normalized)) {
-      setError(ACCESS_DENIED_MESSAGE);
-      return;
+    const isAdmin = ALLOWED_AUTH_PHONES.has(normalized);
+    if (!isAdmin) {
+      setSending(true);
+      const isStaff = await isRegisteredStaffPersonalPhone(normalized);
+      if (!isStaff) {
+        setSending(false);
+        setError(STAFF_NOT_FOUND_MESSAGE);
+        return;
+      }
+      setSending(false);
     }
 
     if (!auth) {

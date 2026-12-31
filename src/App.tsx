@@ -9,6 +9,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { collection, doc, getDocs, setDoc } from 'firebase/firestore';
 import {
   ActiveTab,
   AppSettings,
@@ -40,6 +41,7 @@ import {
   generateSecureToken,
   getActiveAttendanceDate,
   getTodayIST,
+  addDaysToDateKey,
   isCheckInLate,
   normalizeIndianPhone,
   ParsedListingDraft,
@@ -53,12 +55,16 @@ import { DirectAttendancePage } from './components/DirectAttendancePage';
 import { OfferLettersView } from './components/OfferLettersView';
 import { LiveGpsView } from './components/LiveGpsView';
 import { SteveAssistant } from './components/SteveAssistant';
-import { isFirebaseConfigured, auth } from './lib/firebase';
+import { isFirebaseConfigured, auth, db } from './lib/firebase';
 import {
   ACCESS_DENIED_MESSAGE,
+  STAFF_NOT_FOUND_MESSAGE,
   OtpLoginScreen,
   isAuthorizedPhone,
+  normalizeToIndianE164,
 } from './components/OtpLoginScreen';
+import { StaffSelfPortal } from './components/StaffSelfPortal';
+import { playAttendanceSuccessChime } from './lib/sound';
 import { BiometricUnlockScreen } from './components/BiometricUnlockScreen';
 import { fetchCloudBiometricPref, getLocalBiometricPref } from './lib/biometric';
 import {
@@ -123,6 +129,7 @@ export function App() {
   const [biometricEnabled, setBiometricEnabled] = useState<boolean>(false);
   const [biometricCredentialId, setBiometricCredentialId] = useState<string | null>(null);
   const [biometricLocked, setBiometricLocked] = useState<boolean>(false);
+  const [staffSession, setStaffSession] = useState<StaffMember | null>(null);
 
   const [state, setState] = useState<AppState>(() => createEmptyState());
   const [syncStatus, setSyncStatus] = useState<'connecting' | 'synced' | 'error'>(
@@ -184,7 +191,7 @@ export function App() {
     showToast('To install: tap browser menu (⋮ or Share) → "Add to Home Screen" / "Install App".');
   };
 
-  // Verify Firebase Auth session, await fresh ID token, and enforce strict 7-number allowlist
+  // Verify Firebase Auth session: 7 Admin numbers => Admin Dashboard; registered personalPhone => StaffSelfPortal
   useEffect(() => {
     if (!auth) {
       setAuthChecking(false);
@@ -194,11 +201,12 @@ export function App() {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (cancelled) return;
       if (user) {
+        const userE164 = normalizeToIndianE164(user.phoneNumber || '');
         if (isAuthorizedPhone(user.phoneNumber)) {
           try {
             const token = await user.getIdToken(true);
             const idResult = await user.getIdTokenResult();
-            console.info('[Auth] Verified user:', {
+            console.info('[Auth] Verified Admin:', {
               uid: user.uid,
               phoneNumber: user.phoneNumber,
               tokenPhoneClaim: idResult.claims.phone_number,
@@ -214,6 +222,7 @@ export function App() {
             if (localBio.biometricEnabled) {
               setBiometricLocked(true);
             }
+            setStaffSession(null);
             setAuthUser(user);
             setAuthError(null);
             if (user.phoneNumber) {
@@ -224,16 +233,52 @@ export function App() {
               });
             }
           }
+        } else if (db && userE164) {
+          // Check ONLY official `personalPhone` or `phone` field in Firestore `staff`
+          try {
+            await user.getIdToken();
+            const snap = await getDocs(collection(db, 'staff'));
+            const match = snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as object) }) as StaffMember & { personalPhone?: string })
+              .find((s) => {
+                if (s.active === false) return false;
+                const p1 = s.personalPhone ? normalizeToIndianE164(s.personalPhone) : '';
+                const p2 = s.phone ? normalizeToIndianE164(s.phone) : '';
+                return p1 === userE164 || p2 === userE164;
+              });
+            if (match && !cancelled) {
+              setStaffSession(match);
+              setAuthUser(user);
+              setAuthError(null);
+            } else {
+              console.warn('[Auth] Unregistered staff phone blocked:', user.phoneNumber);
+              signOut(auth!).catch(() => {});
+              if (!cancelled) {
+                setStaffSession(null);
+                setAuthUser(null);
+                setAuthError(STAFF_NOT_FOUND_MESSAGE);
+              }
+            }
+          } catch (err) {
+            console.warn('[Auth] Staff lookup failed:', err);
+            signOut(auth!).catch(() => {});
+            if (!cancelled) {
+              setStaffSession(null);
+              setAuthUser(null);
+              setAuthError(STAFF_NOT_FOUND_MESSAGE);
+            }
+          }
         } else {
-          // Immediately sign out any unauthorized phone number
           console.warn('[Auth] Unauthorized phoneNumber blocked:', user.phoneNumber);
           signOut(auth!).catch(() => {});
           if (!cancelled) {
+            setStaffSession(null);
             setAuthUser(null);
             setAuthError(ACCESS_DENIED_MESSAGE);
           }
         }
       } else {
+        setStaffSession(null);
         setAuthUser(null);
       }
       if (!cancelled) setAuthChecking(false);
@@ -243,6 +288,52 @@ export function App() {
       unsub();
     };
   }, []);
+
+  // Keep public `leaderboard/yesterday` summary synced (Admin writes ONLY winner name + score)
+  useEffect(() => {
+    if (!db || !authUser || staffSession || !isAuthorizedPhone(authUser.phoneNumber)) return;
+    if (state.staff.length === 0) return;
+
+    const yesterday = addDaysToDateKey(selectedDate, -1);
+    let topTcName = '';
+    let topTcPaise = 0;
+    let topEdName = '';
+    let topEdVideos = 0;
+
+    for (const s of state.staff) {
+      if (!s.active) continue;
+      if (s.role === 'Telecaller') {
+        const total = state.payments
+          .filter((p) => !p.deletedAt && p.staffId === s.id && p.date === yesterday)
+          .reduce((sum, p) => sum + p.amountPaise, 0);
+        if (total > topTcPaise) {
+          topTcPaise = total;
+          topTcName = s.fullName;
+        }
+      }
+      if (s.role === 'Video Editor') {
+        const vids = state.editorWork
+          .filter((w) => !w.deletedAt && w.staffId === s.id && w.date === yesterday)
+          .reduce((sum, w) => sum + w.quantity, 0);
+        if (vids > topEdVideos) {
+          topEdVideos = vids;
+          topEdName = s.fullName;
+        }
+      }
+    }
+
+    setDoc(
+      doc(db, 'leaderboard', 'yesterday'),
+      {
+        date: yesterday,
+        topTelecallerName: topTcName,
+        topTelecallerPaise: topTcPaise,
+        topEditorName: topEdName,
+        topEditorVideos: topEdVideos,
+      },
+      { merge: true }
+    ).catch(() => {});
+  }, [state.payments, state.editorWork, state.staff, selectedDate, authUser, staffSession]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.settings.theme);
@@ -945,13 +1036,14 @@ export function App() {
         ),
       }));
       syncAttendanceToCloud(rec)
-        .then(() =>
+        .then(() => {
+          playAttendanceSuccessChime();
           showToast(
             late
-              ? 'Checked in (Late) — Half Day / Pending Check-Out'
-              : 'Checked in — Half Day / Pending Check-Out'
-          )
-        )
+              ? 'Attendance is Done! (Late — Half Day / Pending Check-Out)'
+              : 'Attendance is Done! (Half Day / Pending Check-Out)'
+          );
+        })
         .catch((err) => handleCloudWriteError('check-in', err));
       return { ok: true, message: late ? 'Checked in (Late) — Pending Check-Out' : 'Attendance is Done' };
     }
@@ -992,7 +1084,10 @@ export function App() {
       syncAttendanceToCloud(updated),
       ...(loc ? [syncLiveLocationToCloud({ ...loc, sharingEnabled: false })] : []),
     ])
-      .then(() => showToast(`Attendance synced (${status})`))
+      .then(() => {
+        playAttendanceSuccessChime();
+        showToast(`Attendance is Done! (${status})`);
+      })
       .catch((err) => handleCloudWriteError('check-out', err));
     return { ok: true, message: 'Attendance is Done' };
   };
@@ -1383,6 +1478,17 @@ export function App() {
         </div>
         <div style={{ fontSize: 12, color: '#9CA3AF' }}>Verifying authorized session…</div>
       </div>
+    );
+  }
+
+  if (authUser && staffSession) {
+    return (
+      <StaffSelfPortal
+        staff={staffSession}
+        branches={state.settings.branches}
+        onSignOut={handleLogout}
+        signingOut={signingOut}
+      />
     );
   }
 
