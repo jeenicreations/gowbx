@@ -21,6 +21,7 @@ import type {
   BusinessListing,
   SalarySlipRecord,
   StaffMessage,
+  LeaveRequest,
   EmergencyEntry,
   LeadershipMember,
   LiveLocationPing,
@@ -37,6 +38,7 @@ export const COLLECTIONS = {
   salarySlips: 'salarySlips',
   offerLetters: 'offerLetters',
   messages: 'messages',
+  leaveRequests: 'leaveRequests',
   emergencyEntries: 'emergencyEntries',
   trash: 'trash',
   leadership: 'leadership',
@@ -251,6 +253,19 @@ export async function syncMessageToCloud(msg: StaffMessage): Promise<void> {
       messageText: msg.text,
       type: msg.category,
       isRead: msg.readByOwner,
+      updatedAtServer: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+}
+
+/** Save a leave / permission request in `leaveRequests/{id}`. */
+export async function syncLeaveRequestToCloud(req: LeaveRequest): Promise<void> {
+  const firestore = assertDb();
+  await setDoc(
+    doc(firestore, COLLECTIONS.leaveRequests, req.id),
+    stripUndefined({
+      ...req,
       updatedAtServer: serverTimestamp(),
     }),
     { merge: true }

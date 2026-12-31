@@ -21,6 +21,7 @@ import {
   EmergencyEntry,
   LeadBatch,
   LeadershipMember,
+  LeaveRequest,
   LiveLocationPing,
   MoreSection,
   OfficeBranch,
@@ -39,6 +40,7 @@ import {
   generateSecureToken,
   getActiveAttendanceDate,
   getTodayIST,
+  isCheckInLate,
   normalizeIndianPhone,
   ParsedListingDraft,
   ATTENDANCE_START_DATE,
@@ -68,6 +70,7 @@ import {
   syncEditorLeadBatchToCloud,
   syncEmergencyToCloud,
   syncLeadershipToCloud,
+  syncLeaveRequestToCloud,
   syncLiveLocationToCloud,
   syncLocationsToCloud,
   syncMessageToCloud,
@@ -448,6 +451,13 @@ export function App() {
         COLLECTIONS.emergencyEntries,
         (rows) => {
           setState((prev) => ({ ...prev, emergencyEntries: rows }));
+        },
+        onSubError
+      ),
+      subscribeCollection<LeaveRequest>(
+        COLLECTIONS.leaveRequests,
+        (rows) => {
+          setState((prev) => ({ ...prev, leaveRequests: rows }));
         },
         onSubError
       ),
@@ -904,6 +914,8 @@ export function App() {
     }
 
     if (!existing) {
+      const branch = state.settings.branches.find((b) => b.id === branchId);
+      const late = isCheckInLate(nowIso, branch);
       const rec: AttendanceRecord = {
         id: `${staffId}_${date}`,
         date,
@@ -914,7 +926,9 @@ export function App() {
         checkInLng: lng,
         checkInAccuracyM: Math.round(accuracyM),
         capturedPhotoUrl,
-        status: 'Checked in',
+        // Require BOTH Morning Check-In & Evening Check-Out to count as Full Day Present
+        status: 'Half day',
+        isLate: late,
         verifiedBiometric: true,
         method,
         revision: 1,
@@ -922,20 +936,32 @@ export function App() {
       setState((prev) => ({
         ...prev,
         attendance: [...prev.attendance, rec],
-        auditLog: appendAudit(prev, 'CHECK_IN', 'attendance', staffId, `Check-in at ${branchId}.`),
+        auditLog: appendAudit(
+          prev,
+          'CHECK_IN',
+          'attendance',
+          staffId,
+          `Check-in at ${branchId}${late ? ' (Late)' : ''} — Pending Check-Out.`
+        ),
       }));
       syncAttendanceToCloud(rec)
-        .then(() => showToast('Attendance synced (Check-In)'))
+        .then(() =>
+          showToast(
+            late
+              ? 'Checked in (Late) — Half Day / Pending Check-Out'
+              : 'Checked in — Half Day / Pending Check-Out'
+          )
+        )
         .catch((err) => handleCloudWriteError('check-in', err));
-      return { ok: true, message: 'Attendance is Done' };
+      return { ok: true, message: late ? 'Checked in (Late) — Pending Check-Out' : 'Attendance is Done' };
     }
 
     const durationMin = Math.max(
       1,
       Math.round((new Date(nowIso).getTime() - new Date(existing.checkInUtc!).getTime()) / 60000)
     );
-    const minMinutes = state.settings.minFullDayHours * 60;
-    const status = minMinutes > 0 && durationMin < minMinutes ? 'Half day' : 'Full day';
+    // Both Morning Check-In & Evening Check-Out completed => Full Day Present
+    const status = 'Full day';
 
     const updated: AttendanceRecord = {
       ...existing,
@@ -948,6 +974,7 @@ export function App() {
       capturedPhotoUrl: capturedPhotoUrl || existing.capturedPhotoUrl,
       durationMinutes: durationMin,
       status,
+      isLate: existing.isLate,
       method,
       revision: existing.revision + 1,
     };
@@ -1778,6 +1805,79 @@ export function App() {
               setBiometricCredentialId(credId);
               if (!enabled) setBiometricLocked(false);
             }}
+            selectedDate={selectedDate}
+            onAddAdvance={(staffId, date, amountPaise, note) => {
+              const entry: EmergencyEntry = {
+                id: generateId('em'),
+                staffId,
+                date,
+                amountPaise,
+                note,
+                createdAtUtc: new Date().toISOString(),
+              };
+              setState((prev) => ({
+                ...prev,
+                emergencyEntries: [...(prev.emergencyEntries || []), entry],
+              }));
+              syncEmergencyToCloud(entry)
+                .then(() => showToast(`Advance ${formatINR(amountPaise)} synced to Firestore`))
+                .catch((err) => handleCloudWriteError('salary advance', err));
+            }}
+            onSubmitLeave={(staffId, date, type, reason) => {
+              const req: LeaveRequest = {
+                id: generateId('lv'),
+                staffId,
+                date,
+                type,
+                reason,
+                status: 'Pending',
+                createdAtUtc: new Date().toISOString(),
+              };
+              setState((prev) => ({
+                ...prev,
+                leaveRequests: [req, ...(prev.leaveRequests || [])],
+              }));
+              syncLeaveRequestToCloud(req)
+                .then(() => showToast('Leave request submitted & synced'))
+                .catch((err) => handleCloudWriteError('leave request', err));
+            }}
+            onReviewLeave={(req, status) => {
+              const updated: LeaveRequest = {
+                ...req,
+                status,
+                reviewedAtUtc: new Date().toISOString(),
+              };
+              setState((prev) => ({
+                ...prev,
+                leaveRequests: (prev.leaveRequests || []).map((l) =>
+                  l.id === req.id ? updated : l
+                ),
+              }));
+              const ops: Promise<unknown>[] = [syncLeaveRequestToCloud(updated)];
+              if (status === 'Approved') {
+                const attRec: AttendanceRecord = {
+                  id: `${req.staffId}_${req.date}`,
+                  date: req.date,
+                  staffId: req.staffId,
+                  status: req.type === 'Half Day' ? 'Half day' : 'Leave',
+                  ownerOverrideStatus: req.type === 'Half Day' ? 'Half day' : 'Leave',
+                  verifiedBiometric: false,
+                  revision: 1,
+                };
+                setState((prev) => ({
+                  ...prev,
+                  attendance: [
+                    ...prev.attendance.filter((a) => a.id !== attRec.id),
+                    attRec,
+                  ],
+                }));
+                ops.push(syncAttendanceToCloud(attRec));
+              }
+              Promise.all(ops)
+                .then(() => showToast(`Leave request ${status}`))
+                .catch((err) => handleCloudWriteError('review leave', err));
+            }}
+            onToast={showToast}
           />
         )}
       </main>

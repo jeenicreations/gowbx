@@ -35,9 +35,12 @@ import {
   saveBiometricPref,
 } from '../lib/biometric';
 import { CctvMonitorView } from './CctvMonitorView';
+import { OperationsHubView } from './OperationsHubView';
+import { isAdminFounderPhone } from './OtpLoginScreen';
 import {
   AppState,
   LeadershipMember,
+  LeaveRequest,
   MoreSection,
   OfficeBranch,
   ThemeMode,
@@ -77,6 +80,11 @@ interface MoreViewProps {
   biometricEnabled?: boolean;
   biometricCredentialId?: string | null;
   onChangeBiometric?: (enabled: boolean, credentialId: string | null) => void;
+  selectedDate?: string;
+  onAddAdvance?: (staffId: string, date: string, amountPaise: number, note: string) => void;
+  onSubmitLeave?: (staffId: string, date: string, type: LeaveRequest['type'], reason: string) => void;
+  onReviewLeave?: (req: LeaveRequest, status: 'Approved' | 'Rejected') => void;
+  onToast?: (msg: string) => void;
 }
 
 const ToggleSwitch: React.FC<{ on: boolean; onToggle: () => void; label: string }> = ({
@@ -122,6 +130,11 @@ export const MoreView: React.FC<MoreViewProps> = ({
   biometricEnabled = false,
   biometricCredentialId = null,
   onChangeBiometric,
+  selectedDate = '2027-01-02',
+  onAddAdvance,
+  onSubmitLeave,
+  onReviewLeave,
+  onToast,
 }) => {
   const [bioAvailable, setBioAvailable] = useState<boolean>(true);
   const [bioBusy, setBioBusy] = useState<boolean>(false);
@@ -247,6 +260,16 @@ export const MoreView: React.FC<MoreViewProps> = ({
               </span>
             </button>
           )}
+          <button type="button" className="list-row" onClick={() => onChangeSection('operations')}>
+            <span className="list-row-left">
+              <CreditCard size={20} strokeWidth={1.75} />
+              <span>Payroll, Targets &amp; Leaves</span>
+            </span>
+            <span className="list-row-right">
+              <span>PDF &amp; CSV</span>
+              <ChevronRight size={18} />
+            </span>
+          </button>
           <button type="button" className="list-row" onClick={() => onChangeSection('cctv')}>
             <span className="list-row-left">
               <Video size={20} strokeWidth={1.75} />
@@ -360,6 +383,21 @@ export const MoreView: React.FC<MoreViewProps> = ({
       <strong style={{ fontSize: 15 }}>{title}</strong>
     </div>
   );
+
+  if (section === 'operations') {
+    return (
+      <OperationsHubView
+        state={state}
+        selectedDate={selectedDate}
+        isAdminFounder={isAdminFounderPhone(loggedInPhone)}
+        onBack={() => onChangeSection('menu')}
+        onAddAdvance={onAddAdvance || (() => {})}
+        onSubmitLeave={onSubmitLeave || (() => {})}
+        onReviewLeave={onReviewLeave || (() => {})}
+        onToast={onToast || (() => {})}
+      />
+    );
+  }
 
   if (section === 'cctv') {
     return (
@@ -1096,6 +1134,18 @@ export const MoreView: React.FC<MoreViewProps> = ({
                 onChange={(e) => {
                   const next = [...branchDrafts];
                   next[idx] = { ...b, radiusMeters: Math.max(20, Number(e.target.value) || 100) };
+                  setBranchDrafts(next);
+                }}
+              />
+            </div>
+            <div className="field" style={{ gridColumn: '1 / -1' }}>
+              <label>Official Shift Timing (e.g. 9:30 AM – 6:30 PM)</label>
+              <input
+                className="input"
+                value={b.shiftLabel || (b.id === 'ongole-branch-2' ? '9:00 AM – 6:30 PM' : '9:30 AM – 6:30 PM')}
+                onChange={(e) => {
+                  const next = [...branchDrafts];
+                  next[idx] = { ...b, shiftLabel: e.target.value };
                   setBranchDrafts(next);
                 }}
               />

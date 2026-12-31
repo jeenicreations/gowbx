@@ -16,6 +16,43 @@ export function hasUploadedFacePhoto(url?: string | null): boolean {
   return !trimmed.startsWith('data:image/svg+xml');
 }
 
+/** Return IST minutes since midnight (0..1439) for an ISO timestamp. */
+export function getMinutesInIST(isoUtc: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: BUSINESS_TZ,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date(isoUtc));
+  const h = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const m = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+  return h * 60 + m;
+}
+
+/** Return official shift label & check-in target time for a branch. */
+export function getBranchShiftInfo(branch?: OfficeBranch): {
+  checkInTarget: string;
+  checkOutTarget: string;
+  checkInDisplay: string;
+  shiftLabel: string;
+  targetMinutes: number;
+} {
+  const isB2 = branch?.id === 'ongole-branch-2' || /branch\s*2/i.test(branch?.name || '');
+  const checkInTarget = branch?.checkInTarget || (isB2 ? '09:00' : '09:30');
+  const checkOutTarget = branch?.checkOutTarget || '18:30';
+  const [h, m] = checkInTarget.split(':').map(Number);
+  const targetMinutes = (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 30);
+  const checkInDisplay = isB2 ? '9:00 AM' : '9:30 AM';
+  const shiftLabel = branch?.shiftLabel || (isB2 ? '9:00 AM – 6:30 PM' : '9:30 AM – 6:30 PM');
+  return { checkInTarget, checkOutTarget, checkInDisplay, shiftLabel, targetMinutes };
+}
+
+/** True when the given UTC check-in timestamp is past the branch's check-in target time. */
+export function isCheckInLate(checkInUtc: string, branch?: OfficeBranch): boolean {
+  const { targetMinutes } = getBranchShiftInfo(branch);
+  return getMinutesInIST(checkInUtc) > targetMinutes;
+}
+
 export function formatStaffId(seq: number): string {
   return `WB${String(seq).padStart(3, '0')}`;
 }

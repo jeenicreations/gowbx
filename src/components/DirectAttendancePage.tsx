@@ -5,8 +5,10 @@ import {
   checkGeofence,
   formatDateDisplay,
   formatTimeIST,
+  getBranchShiftInfo,
   hasUploadedFacePhoto,
   isBirthdayToday,
+  isCheckInLate,
 } from '../utils/format';
 
 interface DirectAttendancePageProps {
@@ -132,6 +134,10 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
   const attRec = state.attendance.find(
     (a) => !a.deletedAt && a.staffId === staff.id && a.date === today
   );
+  const assignedBranch =
+    state.settings.branches.find((b) => b.name === branchLabel) || state.settings.branches[0];
+  const shiftInfo = getBranchShiftInfo(assignedBranch);
+  const isLateCheckIn = attRec?.isLate ?? (attRec?.checkInUtc ? isCheckInLate(attRec.checkInUtc, assignedBranch) : false);
   const dataLinkUrl = `/data/${staff.id}/${staff.dataLinkToken || staff.id}`;
 
   return (
@@ -149,6 +155,24 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
             {staff.fullName} ({staff.id})
           </div>
           <div style={{ color: '#c4b5fd' }}>{formatDateDisplay(today)}</div>
+          <div style={{ color: '#E5E7EB', fontSize: 11, marginTop: 2 }}>
+            Please check in by <strong>{shiftInfo.checkInDisplay}</strong> · {shiftInfo.shiftLabel}
+            {isLateCheckIn && (
+              <span
+                style={{
+                  marginLeft: 6,
+                  padding: '1px 6px',
+                  borderRadius: 999,
+                  background: '#EF4444',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  fontSize: 10,
+                }}
+              >
+                LATE
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

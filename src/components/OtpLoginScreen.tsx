@@ -38,6 +38,15 @@ export function isAuthorizedPhone(phone?: string | null): boolean {
   return ALLOWED_AUTH_PHONES.has(normalizeToIndianE164(phone));
 }
 
+/** Manager number (+919494132492) sees attendance/leaves/targets; Admin/Founder numbers also see revenue & payroll. */
+export const MANAGER_ONLY_PHONES: ReadonlySet<string> = new Set(['+919494132492']);
+
+export function isAdminFounderPhone(phone?: string | null): boolean {
+  if (!phone) return false;
+  const normalized = normalizeToIndianE164(phone);
+  return ALLOWED_AUTH_PHONES.has(normalized) && !MANAGER_ONLY_PHONES.has(normalized);
+}
+
 function formatExactFirebaseError(err: unknown): string {
   const code = (err as { code?: string })?.code;
   const message =

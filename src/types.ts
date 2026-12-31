@@ -203,8 +203,20 @@ export interface AttendanceRecord {
   exceptionStatus?: 'Pending' | 'Approved' | 'Rejected';
   verifiedBiometric: boolean;
   method?: 'face' | 'biometric';
+  isLate?: boolean;
   revision: number;
   deletedAt?: string;
+}
+
+export interface LeaveRequest {
+  id: string;
+  staffId: string;
+  date: string;
+  type: 'Full Day Leave' | 'Half Day' | 'Permission';
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  createdAtUtc: string;
+  reviewedAtUtc?: string;
 }
 
 export interface OfficeBranch {
@@ -213,6 +225,9 @@ export interface OfficeBranch {
   lat: number;
   lng: number;
   radiusMeters: number;
+  checkInTarget?: string; // e.g. '09:30'
+  checkOutTarget?: string; // e.g. '18:30'
+  shiftLabel?: string; // e.g. '9:30 AM – 6:30 PM'
 }
 
 export type LiveGpsStatus = 'Inside' | 'Outside' | 'Home' | 'Offline' | 'Uncertain';
@@ -338,6 +353,7 @@ export interface AppState {
   salarySlips: SalarySlipRecord[];
   emergencyEntries: EmergencyEntry[];
   messages: StaffMessage[];
+  leaveRequests?: LeaveRequest[];
   leadership: LeadershipMember[];
   trash: TrashRecord[];
   auditLog: AuditEntry[];
@@ -347,6 +363,7 @@ export interface AppState {
 export type ActiveTab = 'home' | 'staff' | 'attendance' | 'data' | 'offers' | 'gps' | 'more';
 export type MoreSection =
   | 'menu'
+  | 'operations'
   | 'editor-data'
   | 'resign'
   | 'trash'
