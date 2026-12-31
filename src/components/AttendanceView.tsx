@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { verifyBiometric } from '../lib/biometric';
 import { auth } from '../lib/firebase';
+import { verifyFaceMatch } from '../lib/faceMatch';
+import { playAttendanceSuccessChime } from '../lib/sound';
 import { AppState, Department, StaffMember, StaffMessage } from '../types';
 import {
   checkGeofence,
@@ -166,7 +168,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     }
   };
 
-  const performAutoCaptureAndSubmit = (targetStaff: StaffMember, isKiosk: boolean) => {
+  const performAutoCaptureAndSubmit = async (targetStaff: StaffMember, isKiosk: boolean) => {
     if (!hasUploadedFacePhoto(targetStaff.portraitUrl)) {
       setScanDone(false);
       setScanStatusMsg(
@@ -178,16 +180,29 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     let snapshot: string | undefined;
     if (videoRef.current && videoRef.current.videoWidth > 0) {
       const canvas = document.createElement('canvas');
-      canvas.width = 240;
-      canvas.height = 240;
+      canvas.width = 480;
+      canvas.height = 480;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.drawImage(videoRef.current, 0, 0, 240, 240);
-        snapshot = canvas.toDataURL('image/jpeg', 0.72);
+        ctx.drawImage(videoRef.current, 0, 0, 480, 480);
+        snapshot = canvas.toDataURL('image/jpeg', 0.85);
       }
     }
-    if (!snapshot) snapshot = targetStaff.portraitUrl;
+    if (!snapshot) {
+      setScanDone(false);
+      setScanStatusMsg('Live camera frame required for strict face verification.');
+      return;
+    }
     setCapturedPhoto(snapshot);
+    setScanDone(false);
+    setScanStatusMsg('Verifying face match against registered staff photo…');
+
+    const matchRes = await verifyFaceMatch(targetStaff.portraitUrl, snapshot);
+    if (!matchRes.matched) {
+      setScanDone(false);
+      setScanStatusMsg(matchRes.message);
+      return;
+    }
 
     const submitWithCoords = (lat: number, lng: number, accuracyM: number) => {
       const geo = checkGeofence(lat, lng, state.settings.branches);
@@ -210,7 +225,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         snapshot
       );
       setScanDone(res.ok);
-      setScanStatusMsg(res.ok ? 'Attendance is Done' : res.message);
+      if (res.ok) {
+        playAttendanceSuccessChime();
+        setScanStatusMsg('Attendance is Done!');
+      } else {
+        setScanStatusMsg(res.message);
+      }
 
       if (isKiosk && res.ok) {
         window.setTimeout(() => {

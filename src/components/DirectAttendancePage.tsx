@@ -10,6 +10,8 @@ import {
   isBirthdayToday,
   isCheckInLate,
 } from '../utils/format';
+import { verifyFaceMatch } from '../lib/faceMatch';
+import { playAttendanceSuccessChime } from '../lib/sound';
 
 interface DirectAttendancePageProps {
   staff: StaffMember;
@@ -51,20 +53,34 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
       return;
     }
 
-    const captureAndSubmit = () => {
+    const captureAndSubmit = async () => {
       if (cancelled) return;
-      let snapshot = staff.portraitUrl;
+      let snapshot: string | null = null;
       if (videoRef.current && videoRef.current.videoWidth > 0) {
         const canvas = document.createElement('canvas');
-        canvas.width = 240;
-        canvas.height = 240;
+        canvas.width = 480;
+        canvas.height = 480;
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          ctx.drawImage(videoRef.current, 0, 0, 240, 240);
-          snapshot = canvas.toDataURL('image/jpeg', 0.72);
+          ctx.drawImage(videoRef.current, 0, 0, 480, 480);
+          snapshot = canvas.toDataURL('image/jpeg', 0.85);
         }
       }
+      if (!snapshot) {
+        setDone(false);
+        setStatusMsg('Live camera image required for strict face verification. Please allow camera access.');
+        return;
+      }
       setCapturedPhoto(snapshot);
+      setStatusMsg('Verifying face match against registered staff photo…');
+
+      const matchRes = await verifyFaceMatch(staff.portraitUrl, snapshot);
+      if (cancelled) return;
+      if (!matchRes.matched) {
+        setDone(false);
+        setStatusMsg(matchRes.message);
+        return;
+      }
 
       const finish = (lat: number, lng: number, acc: number) => {
         if (cancelled) return;
@@ -82,7 +98,12 @@ export const DirectAttendancePage: React.FC<DirectAttendancePageProps> = ({
         setBranchLabel(geo.nearest.name);
         const res = onRecordPunch(staff.id, today, geo.nearest.id, lat, lng, acc, snapshot);
         setDone(res.ok);
-        setStatusMsg(res.ok ? "Your attendance is done. Let's do work." : res.message);
+        if (res.ok) {
+          playAttendanceSuccessChime();
+          setStatusMsg("Attendance is Done! Let's do work.");
+        } else {
+          setStatusMsg(res.message);
+        }
       };
 
       if (navigator.geolocation) {

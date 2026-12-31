@@ -152,6 +152,10 @@ export interface EditorWorkEntry {
   id: string;
   date: string;
   staffId: string;
+  department?: Department;
+  telecallerStaffId?: string;
+  telecallerNickname?: string;
+  videoType?: 'Visual' | 'Strong' | 'Model+Visual';
   quantity: number;
   note: string;
   serverTimestamp: string;

@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   Fingerprint,
   LogOut,
   MapPin,
+  Plus,
   Trophy,
+  Users,
   Video,
   Wallet,
 } from 'lucide-react';
@@ -23,15 +26,18 @@ import {
   checkGeofence,
   formatINR,
   formatTimeIST,
+  generateId,
   getActiveAttendanceDate,
   getBranchShiftInfo,
   getMonthPrefix,
   getYearPrefix,
+  hasUploadedFacePhoto,
   isCheckInLate,
 } from '../utils/format';
-import { syncAttendanceToCloud } from '../lib/firebaseSync';
+import { syncAttendanceToCloud, syncWorkLogToCloud } from '../lib/firebaseSync';
 import { playAttendanceSuccessChime } from '../lib/sound';
 import { verifyBiometric } from '../lib/biometric';
+import { verifyFaceMatch } from '../lib/faceMatch';
 
 interface YesterdayLeaderboard {
   date?: string;
@@ -50,6 +56,12 @@ interface StaffSelfPortalProps {
   onSwitchTestRole?: () => void;
 }
 
+const DEMO_TELECALLERS = [
+  { id: 'WB003', fullName: 'GUMMA ASHMITHA', nickname: 'OJASWINI TEACHER', department: 'Non-IT' as const },
+  { id: 'WB004', fullName: 'SHAIK NOWRIN', nickname: 'VISION CRAFT AI', department: 'Non-IT' as const },
+  { id: 'WB005', fullName: 'PEEKA.MEENA', nickname: 'ONE TWO MAX', department: 'Non-IT' as const },
+];
+
 export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
   staff,
   branches,
@@ -59,30 +71,57 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
   onSwitchTestRole,
 }) => {
   const today = getActiveAttendanceDate();
+  const yesterday = addDaysToDateKey(today, -1);
   const weekStart = addDaysToDateKey(today, -6);
   const currentMonth = getMonthPrefix(today);
   const currentYear = getYearPrefix(today);
 
-  const [tab, setTab] = useState<'stats' | 'attendance'>('stats');
+  const isEditor = staff.role === 'Video Editor';
+
+  const [tab, setTab] = useState<'stats' | 'editors' | 'attendance'>('stats');
   const [payments, setPayments] = useState<PaymentEntry[]>([]);
   const [editorWork, setEditorWork] = useState<EditorWorkEntry[]>([]);
+  const [deptEditorLogs, setDeptEditorLogs] = useState<EditorWorkEntry[]>([]);
+  const [deptTelecallers, setDeptTelecallers] = useState<
+    Array<{ id: string; fullName: string; nickname: string; department: string }>
+  >([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [leaderboard, setLeaderboard] = useState<YesterdayLeaderboard | null>(null);
+
+  // Editor self-logging state
+  const [logTcId, setLogTcId] = useState<string>('');
+  const [logVideoType, setLogVideoType] = useState<'Visual' | 'Strong' | 'Model+Visual'>('Visual');
+  const [logQty, setLogQty] = useState<string>('1');
+  const [logMsg, setLogMsg] = useState<string>('');
+
+  // Attendance & camera state
   const [punchBusy, setPunchBusy] = useState(false);
   const [punchMsg, setPunchMsg] = useState<string | null>(null);
   const [punchOk, setPunchOk] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraAction, setCameraAction] = useState<'in' | 'out'>('in');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
-  // Strictly isolated listeners scoped ONLY to this employee's staffId + public yesterday leaderboard
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  };
+
+  useEffect(() => () => stopCamera(), []);
+
   useEffect(() => {
     if (!db) return;
     if (testMode) {
-      // Load demo stats strictly in local memory (never writes to live staff/payroll)
       setPayments([
         {
           id: 'demo-p1',
           date: today,
           staffId: staff.id,
-          departmentAtCollection: 'Non-IT',
+          departmentAtCollection: staff.department,
           amountPaise: 1250000,
           note: 'Demo Today',
           serverTimestamp: new Date().toISOString(),
@@ -91,21 +130,36 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
         },
         {
           id: 'demo-p2',
-          date: addDaysToDateKey(today, -2),
+          date: yesterday,
           staffId: staff.id,
-          departmentAtCollection: 'Non-IT',
-          amountPaise: 2800000,
+          departmentAtCollection: staff.department,
+          amountPaise: 1850000,
+          note: 'Demo Yesterday',
+          serverTimestamp: new Date().toISOString(),
+          revision: 1,
+          idempotencyKey: 'demo-y',
+        },
+        {
+          id: 'demo-p3',
+          date: addDaysToDateKey(today, -3),
+          staffId: staff.id,
+          departmentAtCollection: staff.department,
+          amountPaise: 2400000,
           note: 'Demo Week',
           serverTimestamp: new Date().toISOString(),
           revision: 1,
           idempotencyKey: 'demo-2',
         },
       ]);
-      setEditorWork([
+      const demoLogs: EditorWorkEntry[] = [
         {
           id: 'demo-w1',
           date: today,
           staffId: staff.id,
+          department: staff.department,
+          telecallerStaffId: 'WB003',
+          telecallerNickname: 'OJASWINI TEACHER',
+          videoType: 'Visual',
           quantity: 4,
           note: 'Visual',
           serverTimestamp: new Date().toISOString(),
@@ -113,8 +167,12 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
         },
         {
           id: 'demo-w2',
-          date: addDaysToDateKey(today, -1),
+          date: yesterday,
           staffId: staff.id,
+          department: staff.department,
+          telecallerStaffId: 'WB004',
+          telecallerNickname: 'VISION CRAFT AI',
+          videoType: 'Strong',
           quantity: 6,
           note: 'Strong',
           serverTimestamp: new Date().toISOString(),
@@ -122,14 +180,23 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
         },
         {
           id: 'demo-w3',
-          date: addDaysToDateKey(today, -3),
+          date: addDaysToDateKey(today, -2),
           staffId: staff.id,
+          department: staff.department,
+          telecallerStaffId: 'WB003',
+          telecallerNickname: 'OJASWINI TEACHER',
+          videoType: 'Model+Visual',
           quantity: 5,
           note: 'Model+Visual',
           serverTimestamp: new Date().toISOString(),
           revision: 1,
         },
-      ]);
+      ];
+      setEditorWork(demoLogs);
+      setDeptEditorLogs(demoLogs);
+      setDeptTelecallers(DEMO_TELECALLERS);
+      setLogTcId(DEMO_TELECALLERS[0].id);
+
       const unsubLb = onSnapshot(
         doc(db, 'leaderboard', 'yesterday'),
         (snap) => {
@@ -139,6 +206,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
       );
       return () => unsubLb();
     }
+
     const unsubs = [
       onSnapshot(
         query(collection(db, 'payments'), where('staffId', '==', staff.id)),
@@ -155,6 +223,39 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
             .map((d) => ({ id: d.id, ...(d.data() as object) }) as EditorWorkEntry & { kind?: string })
             .filter((w) => !w.deletedAt && w.kind !== 'developer');
           setEditorWork(rows);
+        },
+        () => {}
+      ),
+      onSnapshot(
+        collection(db, 'workLogs'),
+        (snap) => {
+          // Strict department isolation: IT sees ONLY IT editor logs; Non-IT sees ONLY Non-IT editor logs
+          const rows = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as object) }) as EditorWorkEntry & { kind?: string })
+            .filter(
+              (w) =>
+                !w.deletedAt &&
+                w.kind !== 'developer' &&
+                (!w.department || w.department === staff.department)
+            );
+          setDeptEditorLogs(rows);
+        },
+        () => {}
+      ),
+      onSnapshot(
+        query(collection(db, 'staff'), where('department', '==', staff.department)),
+        (snap) => {
+          const tcs = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as object) }) as StaffMember)
+            .filter((s) => s.active !== false && s.role === 'Telecaller')
+            .map((s) => ({
+              id: s.id,
+              fullName: s.fullName,
+              nickname: s.nickname || s.fullName,
+              department: s.department,
+            }));
+          setDeptTelecallers(tcs);
+          if (tcs.length > 0 && !logTcId) setLogTcId(tcs[0].id);
         },
         () => {}
       ),
@@ -177,11 +278,15 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
       ),
     ];
     return () => unsubs.forEach((fn) => fn());
-  }, [staff.id, testMode, today]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staff.id, staff.department, testMode, today]);
 
-  // Telecaller earnings breakdowns (ONLY own records)
+  // Telecaller earnings breakdowns (ONLY own records + Yesterday card)
   const tcStats = useMemo(() => {
     const daily = payments.filter((p) => p.date === today).reduce((s, p) => s + p.amountPaise, 0);
+    const yesterdayTotal = payments
+      .filter((p) => p.date === yesterday)
+      .reduce((s, p) => s + p.amountPaise, 0);
     const weekly = payments
       .filter((p) => p.date >= weekStart && p.date <= today)
       .reduce((s, p) => s + p.amountPaise, 0);
@@ -197,21 +302,28 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
     const monthlyHistory = Array.from(byMonthMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
     const thisMonth = byMonthMap.get(currentMonth) || 0;
 
-    return { daily, weekly, thisMonth, yearly, monthlyHistory };
-  }, [payments, today, weekStart, currentMonth, currentYear]);
+    return { daily, yesterdayTotal, weekly, thisMonth, yearly, monthlyHistory };
+  }, [payments, today, yesterday, weekStart, currentMonth, currentYear]);
 
-  // Editor video counts breakdowns (ONLY own records — NO payment totals)
+  // Editor video counts breakdowns
   const edStats = useMemo(() => {
     const sum = (arr: EditorWorkEntry[]) => arr.reduce((s, w) => s + w.quantity, 0);
     const sumTag = (arr: EditorWorkEntry[], tag: string) =>
       arr
-        .filter((w) => (w.note || '').toLowerCase().includes(tag))
+        .filter((w) => (w.videoType || w.note || '').toLowerCase().includes(tag))
         .reduce((s, w) => s + w.quantity, 0);
 
     const dailyList = editorWork.filter((w) => w.date === today);
     const weeklyList = editorWork.filter((w) => w.date >= weekStart && w.date <= today);
     const monthlyList = editorWork.filter((w) => w.date.startsWith(currentMonth));
     const yearlyList = editorWork.filter((w) => w.date.startsWith(currentYear));
+
+    // Today grouped by Telecaller Nickname / Company
+    const todayByTc = new Map<string, number>();
+    for (const w of dailyList) {
+      const key = w.telecallerNickname || w.telecallerStaffId || 'Unassigned';
+      todayByTc.set(key, (todayByTc.get(key) || 0) + w.quantity);
+    }
 
     return {
       daily: sum(dailyList),
@@ -221,8 +333,62 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
       visual: sumTag(monthlyList, 'visual'),
       strong: sumTag(monthlyList, 'strong'),
       modelVisual: sumTag(monthlyList, 'model'),
+      todayByTc: Array.from(todayByTc.entries()),
     };
   }, [editorWork, today, weekStart, currentMonth, currentYear]);
+
+  // Telecaller's "Editors" cross-check tab (strictly matching department + nickname/company)
+  const myCompanyEditorLogs = useMemo(() => {
+    const myNick = (staff.nickname || '').trim().toLowerCase();
+    return deptEditorLogs
+      .filter((w) => {
+        if (testMode) return true;
+        if (w.telecallerStaffId && w.telecallerStaffId === staff.id) return true;
+        if (myNick && (w.telecallerNickname || '').trim().toLowerCase() === myNick) return true;
+        return false;
+      })
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }, [deptEditorLogs, staff.id, staff.nickname, testMode]);
+
+  const handleLogEditorVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLogMsg('');
+    const qty = Math.max(1, parseInt(logQty, 10) || 1);
+    const tc = deptTelecallers.find((t) => t.id === logTcId) || deptTelecallers[0];
+    if (!tc) {
+      setLogMsg('Please select a Telecaller Nickname / Company first.');
+      return;
+    }
+
+    const entry: EditorWorkEntry = {
+      id: generateId('ew'),
+      date: today,
+      staffId: staff.id,
+      department: staff.department,
+      telecallerStaffId: tc.id,
+      telecallerNickname: tc.nickname || tc.fullName,
+      videoType: logVideoType,
+      quantity: qty,
+      note: `${logVideoType} · ${tc.nickname || tc.fullName}`,
+      serverTimestamp: new Date().toISOString(),
+      revision: 1,
+    };
+
+    setEditorWork((prev) => [entry, ...prev]);
+    setDeptEditorLogs((prev) => [entry, ...prev]);
+
+    if (!testMode) {
+      try {
+        await syncWorkLogToCloud({ ...entry, kind: 'editor' });
+        setLogMsg(`Saved & synced +${qty} ${logVideoType} video(s) for ${tc.nickname || tc.fullName}!`);
+      } catch (err) {
+        setLogMsg(err instanceof Error ? err.message : 'Failed to sync video log.');
+      }
+    } else {
+      setLogMsg(`Demo: Logged +${qty} ${logVideoType} video(s) for ${tc.nickname || tc.fullName} (Test Mode).`);
+    }
+    setLogQty('1');
+  };
 
   const todayRec = attendance.find((a) => a.date === today);
   const fullDays = attendance.filter((a) => (a.ownerOverrideStatus || a.status) === 'Full day').length;
@@ -231,143 +397,114 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
     branches.find((b) => b.id === todayRec?.checkInBranchId) || branches[0];
   const shiftInfo = getBranchShiftInfo(assignedBranch);
 
-  const handlePunch = async (action: 'in' | 'out', useBiometric = false) => {
+  const openFaceCamera = async (action: 'in' | 'out') => {
+    setPunchMsg(null);
+    setPunchOk(false);
+
+    if (!testMode && !hasUploadedFacePhoto(staff.portraitUrl)) {
+      setPunchMsg('Face photo not uploaded. Please upload staff face photo in Staff Details first.');
+      return;
+    }
+
+    setCameraAction(action);
+    setCameraOpen(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) videoRef.current.srcObject = stream;
+    } catch {
+      setPunchMsg('Camera access denied. Allow camera permission for strict face verification.');
+      stopCamera();
+    }
+  };
+
+  const completeFaceScanPunch = async () => {
     if (punchBusy) return;
     setPunchBusy(true);
     setPunchOk(false);
 
     if (testMode) {
-      const nowIso = new Date().toISOString();
-      const demoBranch = branches[0];
-      if (action === 'in') {
-        const rec: AttendanceRecord = {
-          id: `demo_${today}`,
-          date: today,
-          staffId: staff.id,
-          checkInUtc: nowIso,
-          checkInBranchId: demoBranch?.id || 'ongole-branch-1',
-          status: 'Half day',
-          isLate: false,
-          verifiedBiometric: useBiometric,
-          method: useBiometric ? 'biometric' : 'face',
-          revision: 1,
-        };
-        setAttendance([rec]);
-        setPunchOk(true);
-        setPunchMsg('Attendance is Done! (Test Mode Check-In — not saved to real payroll)');
-      } else {
-        const updated: AttendanceRecord = {
-          ...(todayRec || {
-            id: `demo_${today}`,
-            date: today,
-            staffId: staff.id,
-            verifiedBiometric: useBiometric,
-            revision: 1,
-          }),
-          checkOutUtc: nowIso,
-          status: 'Full day',
-        };
-        setAttendance([updated]);
-        setPunchOk(true);
-        setPunchMsg('Attendance is Done! (Test Mode Full Day — not saved to real payroll)');
+      stopCamera();
+      await finalizePunch(cameraAction, false, 15.513118, 80.03592, 10, branches[0]);
+      return;
+    }
+
+    let snapshot = '';
+    if (videoRef.current && videoRef.current.videoWidth > 0) {
+      const c = document.createElement('canvas');
+      c.width = 480;
+      c.height = 480;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(videoRef.current, 0, 0, 480, 480);
+        snapshot = c.toDataURL('image/jpeg', 0.85);
       }
-      playAttendanceSuccessChime();
+    }
+    stopCamera();
+
+    if (!snapshot) {
+      setPunchMsg('Could not capture live camera image. Please try again.');
       setPunchBusy(false);
       return;
     }
 
-    setPunchMsg('Checking Ongole Branch GPS (100m radius)…');
+    setPunchMsg('Verifying face match against your registered photo…');
+    const matchRes = await verifyFaceMatch(staff.portraitUrl, snapshot);
+    if (!matchRes.matched) {
+      setPunchMsg(matchRes.message);
+      setPunchBusy(false);
+      return;
+    }
 
+    await runGpsThenPunch(cameraAction, false, snapshot);
+  };
+
+  const runGpsThenPunch = async (action: 'in' | 'out', useBiometric: boolean, snapshot?: string) => {
+    setPunchMsg('Checking Ongole Branch GPS (100m radius)…');
     if (!navigator.geolocation) {
       setPunchMsg('GPS is not supported on this device.');
       setPunchBusy(false);
       return;
     }
-
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
-        try {
-          const lat = pos.coords.latitude;
-          const lng = pos.coords.longitude;
-          const acc = Math.round(pos.coords.accuracy);
-          const geo = checkGeofence(lat, lng, branches);
-          if (!geo || !geo.inside) {
-            const dist = geo ? Math.round(geo.distanceMeters) : 0;
-            const nearestName = geo?.nearest.name || 'office branch';
-            setPunchMsg(
-              `Outside office radius (${dist} m from ${nearestName}). Move within 100 m of Ongole Branch 1 or Branch 2.`
-            );
-            setPunchBusy(false);
-            return;
-          }
-
-          if (useBiometric) {
-            setPunchMsg('GPS verified! Confirming Fingerprint / Face…');
+        const geo = checkGeofence(pos.coords.latitude, pos.coords.longitude, branches);
+        if (!geo || !geo.inside) {
+          const dist = geo ? Math.round(geo.distanceMeters) : 0;
+          const nearestName = geo?.nearest.name || 'office branch';
+          setPunchMsg(
+            `Outside office radius (${dist} m from ${nearestName}). Move within 100 m of Ongole Branch 1 or Branch 2.`
+          );
+          setPunchBusy(false);
+          return;
+        }
+        if (useBiometric) {
+          setPunchMsg('GPS verified! Confirming Fingerprint / Face…');
+          try {
             const verified = await verifyBiometric();
             if (!verified) {
               setPunchMsg('Biometric verification cancelled.');
               setPunchBusy(false);
               return;
             }
+          } catch (err) {
+            setPunchMsg(err instanceof Error ? err.message : 'Biometric failed.');
+            setPunchBusy(false);
+            return;
           }
-
-          const nowIso = new Date().toISOString();
-          if (action === 'in') {
-            const late = isCheckInLate(nowIso, geo.nearest);
-            const rec: AttendanceRecord = {
-              id: `${staff.id}_${today}`,
-              date: today,
-              staffId: staff.id,
-              checkInUtc: nowIso,
-              checkInBranchId: geo.nearest.id,
-              checkInLat: lat,
-              checkInLng: lng,
-              checkInAccuracyM: acc,
-              status: 'Half day',
-              isLate: late,
-              verifiedBiometric: useBiometric,
-              method: useBiometric ? 'biometric' : 'face',
-              revision: (todayRec?.revision || 0) + 1,
-            };
-            await syncAttendanceToCloud(rec);
-            setPunchOk(true);
-            setPunchMsg(
-              `Attendance is Done! Check-In recorded at ${geo.nearest.name}${late ? ' (Late)' : ''}. Complete Evening Check-Out for Full Day.`
-            );
-            playAttendanceSuccessChime();
-          } else {
-            if (!todayRec?.checkInUtc) {
-              setPunchMsg('Please complete Morning Check-In first.');
-              setPunchBusy(false);
-              return;
-            }
-            const durationMin = Math.max(
-              1,
-              Math.round((new Date(nowIso).getTime() - new Date(todayRec.checkInUtc).getTime()) / 60000)
-            );
-            const updated: AttendanceRecord = {
-              ...todayRec,
-              id: `${staff.id}_${today}`,
-              checkOutUtc: nowIso,
-              checkOutBranchId: geo.nearest.id,
-              checkOutLat: lat,
-              checkOutLng: lng,
-              checkOutAccuracyM: acc,
-              durationMinutes: durationMin,
-              status: 'Full day',
-              method: useBiometric ? 'biometric' : todayRec.method || 'face',
-              revision: (todayRec.revision || 1) + 1,
-            };
-            await syncAttendanceToCloud(updated);
-            setPunchOk(true);
-            setPunchMsg(`Attendance is Done! Full Day Present recorded (${geo.nearest.name}).`);
-            playAttendanceSuccessChime();
-          }
-        } catch (err) {
-          setPunchMsg(err instanceof Error ? err.message : 'Attendance failed. Please try again.');
-        } finally {
-          setPunchBusy(false);
         }
+        await finalizePunch(
+          action,
+          useBiometric,
+          pos.coords.latitude,
+          pos.coords.longitude,
+          Math.round(pos.coords.accuracy),
+          geo.nearest,
+          snapshot
+        );
       },
       (err) => {
         setPunchMsg(`GPS required (${err.message}). Enable location access.`);
@@ -377,7 +514,85 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
     );
   };
 
-  const isEditor = staff.role === 'Video Editor';
+  const finalizePunch = async (
+    action: 'in' | 'out',
+    useBiometric: boolean,
+    lat: number,
+    lng: number,
+    acc: number,
+    branch: OfficeBranch | undefined,
+    snapshot?: string
+  ) => {
+    try {
+      const nowIso = new Date().toISOString();
+      if (action === 'in') {
+        const late = testMode ? false : isCheckInLate(nowIso, branch);
+        const rec: AttendanceRecord = {
+          id: testMode ? `demo_${today}` : `${staff.id}_${today}`,
+          date: today,
+          staffId: staff.id,
+          checkInUtc: nowIso,
+          checkInBranchId: branch?.id || 'ongole-branch-1',
+          checkInLat: lat,
+          checkInLng: lng,
+          checkInAccuracyM: acc,
+          capturedPhotoUrl: snapshot,
+          status: 'Half day',
+          isLate: late,
+          verifiedBiometric: useBiometric,
+          method: useBiometric ? 'biometric' : 'face',
+          revision: (todayRec?.revision || 0) + 1,
+        };
+        if (testMode) {
+          setAttendance([rec]);
+          setPunchMsg('Attendance is Done! (Test Mode Check-In — not saved to real payroll)');
+        } else {
+          await syncAttendanceToCloud(rec);
+          setPunchMsg(
+            `Attendance is Done! Check-In verified at ${branch?.name}${late ? ' (Late)' : ''}. Complete Evening Check-Out for Full Day.`
+          );
+        }
+      } else {
+        const durationMin = todayRec?.checkInUtc
+          ? Math.max(
+              1,
+              Math.round((new Date(nowIso).getTime() - new Date(todayRec.checkInUtc).getTime()) / 60000)
+            )
+          : 0;
+        const updated: AttendanceRecord = {
+          ...(todayRec || {
+            id: testMode ? `demo_${today}` : `${staff.id}_${today}`,
+            date: today,
+            staffId: staff.id,
+            verifiedBiometric: useBiometric,
+            revision: 1,
+          }),
+          checkOutUtc: nowIso,
+          checkOutBranchId: branch?.id || 'ongole-branch-1',
+          checkOutLat: lat,
+          checkOutLng: lng,
+          checkOutAccuracyM: acc,
+          durationMinutes: durationMin,
+          status: 'Full day',
+          method: useBiometric ? 'biometric' : todayRec?.method || 'face',
+          revision: (todayRec?.revision || 1) + 1,
+        };
+        if (testMode) {
+          setAttendance([updated]);
+          setPunchMsg('Attendance is Done! (Test Mode Full Day — not saved to real payroll)');
+        } else {
+          await syncAttendanceToCloud(updated);
+          setPunchMsg(`Attendance is Done! Full Day Present verified (${branch?.name}).`);
+        }
+      }
+      setPunchOk(true);
+      playAttendanceSuccessChime();
+    } catch (err) {
+      setPunchMsg(err instanceof Error ? err.message : 'Attendance failed.');
+    } finally {
+      setPunchBusy(false);
+    }
+  };
 
   return (
     <div className="app-shell">
@@ -422,7 +637,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
       </header>
 
       <main className="main-content stack">
-        {/* Public Yesterday's Top Performers Banner (Winners ONLY) */}
+        {/* Public Yesterday's Top Performers Banner */}
         <div
           className="card stack-sm"
           style={{
@@ -451,23 +666,22 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
         </div>
 
         {/* Employee Identity Card */}
-        <div className="card row-between" style={{ gap: 12 }}>
-          <div className="row" style={{ gap: 12 }}>
-            <img src={staff.portraitUrl} alt={staff.fullName} className="avatar avatar-lg" />
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--accent-text)' }}>
-                ID: {staff.id}
-              </div>
-              <div style={{ fontSize: 17, fontWeight: 800 }}>{staff.fullName}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                {staff.role} · {staff.department}
-              </div>
+        <div className="card row" style={{ gap: 12 }}>
+          <img src={staff.portraitUrl} alt={staff.fullName} className="avatar avatar-lg" />
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--accent-text)' }}>
+              ID: {staff.id}
+            </div>
+            <div style={{ fontSize: 17, fontWeight: 800 }}>{staff.fullName}</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {staff.role} · {staff.department}
+              {staff.nickname ? ` · ${staff.nickname}` : ''}
             </div>
           </div>
         </div>
 
         {/* Section Tabs */}
-        <div className="seg-group" style={{ width: 'fit-content' }}>
+        <div className="seg-group" style={{ width: 'fit-content', flexWrap: 'wrap' }}>
           <button
             type="button"
             className={`seg-btn ${tab === 'stats' ? 'active' : ''}`}
@@ -476,6 +690,15 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
             {isEditor ? <Video size={13} /> : <Wallet size={13} />}{' '}
             {isEditor ? 'My Videos' : 'My Earnings'}
           </button>
+          {!isEditor && (
+            <button
+              type="button"
+              className={`seg-btn ${tab === 'editors' ? 'active' : ''}`}
+              onClick={() => setTab('editors')}
+            >
+              <Users size={13} /> Editors
+            </button>
+          )}
           <button
             type="button"
             className={`seg-btn ${tab === 'attendance' ? 'active' : ''}`}
@@ -485,13 +708,17 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           </button>
         </div>
 
-        {/* PRIVATE STATS (STRICTLY OWN DATA ONLY) */}
+        {/* TELECALLER: PRIVATE EARNINGS (WITH YESTERDAY CARD) */}
         {tab === 'stats' && !isEditor && (
           <div className="stack">
             <div className="form-grid form-grid-2">
               <div className="kpi-card">
                 <div className="kpi-label">Daily (Today)</div>
                 <div className="kpi-value tabular">{formatINR(tcStats.daily)}</div>
+              </div>
+              <div className="kpi-card" style={{ borderColor: 'rgba(16,185,129,0.4)' }}>
+                <div className="kpi-label">Yesterday</div>
+                <div className="kpi-value tabular">{formatINR(tcStats.yesterdayTotal)}</div>
               </div>
               <div className="kpi-card">
                 <div className="kpi-label">Weekly (This Week)</div>
@@ -501,14 +728,14 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
                 <div className="kpi-label">Monthly ({currentMonth})</div>
                 <div className="kpi-value tabular">{formatINR(tcStats.thisMonth)}</div>
               </div>
-              <div className="kpi-card">
+              <div className="kpi-card" style={{ gridColumn: '1 / -1' }}>
                 <div className="kpi-label">Yearly ({currentYear})</div>
                 <div className="kpi-value tabular">{formatINR(tcStats.yearly)}</div>
               </div>
             </div>
 
             <div className="card stack-sm">
-              <strong style={{ fontSize: 14 }}>Month-by-Month History</strong>
+              <strong style={{ fontSize: 14 }}>Month-by-Month History (View-Only)</strong>
               {tcStats.monthlyHistory.length === 0 ? (
                 <div className="notice">No payments recorded yet.</div>
               ) : (
@@ -523,6 +750,32 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           </div>
         )}
 
+        {/* TELECALLER: EDITORS CROSS-CHECK TAB (DEPARTMENT ISOLATED) */}
+        {tab === 'editors' && !isEditor && (
+          <div className="card stack-sm">
+            <strong style={{ fontSize: 15 }}>Editors Video Count ({staff.department} Only)</strong>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Day-by-day videos logged by Editors for your company/nickname ({staff.nickname || staff.fullName}).
+            </div>
+            {myCompanyEditorLogs.length === 0 ? (
+              <div className="notice">No editor video logs submitted for your company yet.</div>
+            ) : (
+              myCompanyEditorLogs.map((w) => (
+                <div key={w.id} className="row-between surface-alt" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  <div>
+                    <strong>{w.date}</strong> · {w.videoType || 'Video'}
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                      Editor ID: {w.staffId} · {w.telecallerNickname || staff.nickname}
+                    </div>
+                  </div>
+                  <span className="badge badge-success tabular">{w.quantity} video(s)</span>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* EDITOR: VIDEO COUNTS + SELF VIDEO LOGGING */}
         {tab === 'stats' && isEditor && (
           <div className="stack">
             <div className="form-grid form-grid-2">
@@ -543,6 +796,68 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
                 <div className="kpi-value tabular">{edStats.yearly}</div>
               </div>
             </div>
+
+            {/* Today's breakdown per Telecaller Nickname */}
+            {edStats.todayByTc.length > 0 && (
+              <div className="card stack-sm">
+                <strong style={{ fontSize: 14 }}>Today&apos;s Summary</strong>
+                {edStats.todayByTc.map(([nick, count]) => (
+                  <div key={nick} className="surface-alt" style={{ fontSize: 13, fontWeight: 600 }}>
+                    Today you completed <strong>{count}</strong> videos for <strong>{nick}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Self Video Logging Form */}
+            <form onSubmit={handleLogEditorVideo} className="card stack-sm">
+              <strong style={{ fontSize: 14 }}>Log Completed Videos ({staff.department})</strong>
+              <div className="form-grid form-grid-2">
+                <div className="field">
+                  <label>Telecaller Nickname / Company</label>
+                  <select
+                    className="select"
+                    value={logTcId}
+                    onChange={(e) => setLogTcId(e.target.value)}
+                  >
+                    {deptTelecallers.map((tc) => (
+                      <option key={tc.id} value={tc.id}>
+                        {tc.nickname} ({tc.id})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Video Type</label>
+                  <select
+                    className="select"
+                    value={logVideoType}
+                    onChange={(e) =>
+                      setLogVideoType(e.target.value as 'Visual' | 'Strong' | 'Model+Visual')
+                    }
+                  >
+                    <option value="Visual">Visual</option>
+                    <option value="Strong">Strong</option>
+                    <option value="Model+Visual">Model+Visual</option>
+                  </select>
+                </div>
+              </div>
+              <div className="row" style={{ gap: 8 }}>
+                <input
+                  type="number"
+                  min={1}
+                  className="input tabular"
+                  style={{ width: 90 }}
+                  value={logQty}
+                  onChange={(e) => setLogQty(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary btn-sm">
+                  <Plus size={14} /> Submit Video Log
+                </button>
+              </div>
+              {logMsg && <div className="notice" style={{ fontSize: 12 }}>{logMsg}</div>}
+            </form>
+
             <div className="card stack-sm">
               <strong style={{ fontSize: 14 }}>Monthly Breakdown</strong>
               <div className="row-between surface-alt"><span>Visual</span><strong>{edStats.visual}</strong></div>
@@ -552,7 +867,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           </div>
         )}
 
-        {/* MY ATTENDANCE (Check-In / Check-Out + PhonePe-style chime) */}
+        {/* MY ATTENDANCE (STRICT REAL FACE-MATCH + GPS + PHONEPE CHIME) */}
         {tab === 'attendance' && (
           <div className="card stack">
             <div>
@@ -578,6 +893,36 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
               </div>
             </div>
 
+            {cameraOpen && (
+              <div className="stack-sm" style={{ alignItems: 'center' }}>
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  style={{
+                    width: '100%',
+                    maxWidth: 280,
+                    borderRadius: 16,
+                    border: '2px solid #0F172A',
+                  }}
+                />
+                <div className="row" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={punchBusy}
+                    onClick={completeFaceScanPunch}
+                  >
+                    <Camera size={14} /> Verify My Face ({cameraAction === 'in' ? 'Check-In' : 'Check-Out'})
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={stopCamera}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
             {punchMsg && (
               <div
                 className={`notice ${punchOk ? '' : 'notice-danger'}`}
@@ -598,23 +943,32 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
                 type="button"
                 className="btn btn-primary"
                 disabled={punchBusy || Boolean(todayRec?.checkInUtc)}
-                onClick={() => handlePunch('in', false)}
+                onClick={() => openFaceCamera('in')}
               >
-                <MapPin size={14} /> Check-In (GPS)
+                <Camera size={14} /> Face Check-In
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
                 disabled={punchBusy || !todayRec?.checkInUtc || Boolean(todayRec?.checkOutUtc)}
-                onClick={() => handlePunch('out', false)}
+                onClick={() => openFaceCamera('out')}
               >
-                <MapPin size={14} /> Check-Out (GPS)
+                <Camera size={14} /> Face Check-Out
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
                 disabled={punchBusy || Boolean(todayRec?.checkOutUtc)}
-                onClick={() => handlePunch(todayRec?.checkInUtc ? 'out' : 'in', true)}
+                onClick={async () => {
+                  const action = todayRec?.checkInUtc ? 'out' : 'in';
+                  setPunchBusy(true);
+                  setPunchOk(false);
+                  if (testMode) {
+                    await finalizePunch(action, true, 15.513118, 80.03592, 10, branches[0]);
+                  } else {
+                    await runGpsThenPunch(action, true);
+                  }
+                }}
               >
                 <Fingerprint size={14} /> Biometric {todayRec?.checkInUtc ? 'Check-Out' : 'Check-In'}
               </button>
