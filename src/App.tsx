@@ -529,13 +529,37 @@ export function App() {
         },
         onSubError
       ),
-      subscribeCollection<SalarySlipRecord>(
-        COLLECTIONS.salarySlips,
-        (rows) => {
-          setState((prev) => ({ ...prev, salarySlips: rows }));
-        },
-        onSubError
-      ),
+      // One-time getDocs fetches for historical / low-frequency collections (reduces mobile RAM & battery drain)
+      ...(db
+        ? (() => {
+            const firestore = db;
+            const fetchOnce = <T,>(colName: string, apply: (rows: T[]) => void) => {
+              getDocs(collection(firestore, colName))
+                .then((snap) => {
+                  if (cancelled) return;
+                  const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
+                  apply(rows);
+                })
+                .catch((err) => onSubError(new Error(`[${colName}] ${err instanceof Error ? err.message : String(err)}`)));
+            };
+            fetchOnce<SalarySlipRecord>(COLLECTIONS.salarySlips, (rows) =>
+              setState((prev) => ({ ...prev, salarySlips: rows }))
+            );
+            fetchOnce<EmergencyEntry>(COLLECTIONS.emergencyEntries, (rows) =>
+              setState((prev) => ({ ...prev, emergencyEntries: rows }))
+            );
+            fetchOnce<LeaveRequest>(COLLECTIONS.leaveRequests, (rows) =>
+              setState((prev) => ({ ...prev, leaveRequests: rows }))
+            );
+            fetchOnce<LeadershipMember>(COLLECTIONS.leadership, (rows) =>
+              setState((prev) => ({ ...prev, leadership: rows }))
+            );
+            fetchOnce<TrashRecord>(COLLECTIONS.trash, (rows) =>
+              setState((prev) => ({ ...prev, trash: rows }))
+            );
+            return [];
+          })()
+        : []),
       subscribeCollection<StaffMessage>(
         COLLECTIONS.messages,
         (rows) => {
@@ -559,27 +583,6 @@ export function App() {
         },
         onSubError
       ),
-      subscribeCollection<EmergencyEntry>(
-        COLLECTIONS.emergencyEntries,
-        (rows) => {
-          setState((prev) => ({ ...prev, emergencyEntries: rows }));
-        },
-        onSubError
-      ),
-      subscribeCollection<LeaveRequest>(
-        COLLECTIONS.leaveRequests,
-        (rows) => {
-          setState((prev) => ({ ...prev, leaveRequests: rows }));
-        },
-        onSubError
-      ),
-      subscribeCollection<LeadershipMember>(
-        COLLECTIONS.leadership,
-        (rows) => {
-          setState((prev) => ({ ...prev, leadership: rows }));
-        },
-        onSubError
-      ),
       subscribeCollection<LiveLocationPing>(
         COLLECTIONS.liveLocations,
         (rows) => {
@@ -590,13 +593,6 @@ export function App() {
               staffId: r.staffId || (r as unknown as { id?: string }).id || '',
             })),
           }));
-        },
-        onSubError
-      ),
-      subscribeCollection<TrashRecord>(
-        COLLECTIONS.trash,
-        (rows) => {
-          setState((prev) => ({ ...prev, trash: rows }));
         },
         onSubError
       ),

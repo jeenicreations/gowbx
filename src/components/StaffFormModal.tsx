@@ -308,8 +308,57 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
   };
 
   /**
-   * Upload FULL ORIGINAL / UNCOMPRESSED image directly to Firebase Storage with progress:
-   * staff_docs/{staffId}/face_photo.{ext}
+   * Resize & compress face photo client-side (max 800px, JPEG quality 0.78, ~100-200 KB)
+   * before uploading to Firebase Storage for fast mobile upload/loading while keeping faces sharp.
+   */
+  const compressFacePhoto = (file: File): Promise<Blob> =>
+    new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Could not decode image. Please try JPG, PNG, or WEBP.'));
+      };
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const MAX_W = 800;
+        let { width, height } = img;
+        if (width > MAX_W || height > MAX_W) {
+          if (width >= height) {
+            height = Math.round((height * MAX_W) / width);
+            width = MAX_W;
+          } else {
+            width = Math.round((width * MAX_W) / height);
+            height = MAX_W;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable for compression.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error('Failed to compress photo.'));
+              return;
+            }
+            resolve(blob);
+          },
+          'image/jpeg',
+          0.78
+        );
+      };
+      img.src = url;
+    });
+
+  /**
+   * Upload compressed face photo (max 800px, quality 0.78) to Firebase Storage with progress:
+   * staff_docs/{staffId}/face_photo.jpg
    */
   const handlePortraitUpload = async (file?: File) => {
     if (!file) return;
@@ -335,11 +384,16 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
 
     const targetId =
       mode === 'edit' && editingStaff ? editingStaff.id : formatStaffId(nextStaffNumber);
-    const ext = getFileExt(file);
-    const storagePath = `staff_docs/${targetId}/face_photo.${ext}`;
+    const storagePath = `staff_docs/${targetId}/face_photo.jpg`;
 
     try {
-      const downloadUrl = await uploadPrivateFileWithProgress(storagePath, file, (pct) => {
+      let uploadBlob: Blob = file;
+      try {
+        uploadBlob = await compressFacePhoto(file);
+      } catch {
+        // Fallback to raw file if browser cannot decode format (e.g. HEIC on desktop Chrome)
+      }
+      const downloadUrl = await uploadPrivateFileWithProgress(storagePath, uploadBlob, (pct) => {
         setPhotoProgress(pct);
       });
       setPortraitUrl(downloadUrl);
@@ -353,7 +407,7 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
       }
 
       setPhotoSuccess(
-        `Uploaded (${formatFileSize(file.size)}) & saved to Firestore!`
+        `Uploaded (${formatFileSize(uploadBlob.size)}) & saved to Firestore!`
       );
     } catch (err) {
       console.error('[Storage] Face photo upload failed:', err);

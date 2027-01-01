@@ -453,6 +453,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
           <img
             src={registeredFaceUrl}
             alt={staff.fullName}
+            loading="lazy"
             className="avatar avatar-lg"
             style={{ objectFit: 'cover', border: '2px solid rgba(15,23,42,0.14)' }}
           />
@@ -659,6 +660,7 @@ export const StaffSelfPortal: React.FC<StaffSelfPortalProps> = ({
               <img
                 src={registeredFaceUrl}
                 alt={`${staff.fullName} registered face`}
+                loading="lazy"
                 style={{
                   width: 58,
                   height: 58,

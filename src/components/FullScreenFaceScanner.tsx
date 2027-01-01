@@ -30,6 +30,19 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const refDescRef = useRef<Float32Array | null>(null);
   const inFlightRef = useRef(false);
+  const intervalRef = useRef<number | null>(null);
+
+  const stopStreamAndTimer = () => {
+    if (intervalRef.current) {
+      window.clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    inFlightRef.current = false;
+  };
 
   const [matched, setMatched] = useState(false);
   const [statusText, setStatusText] = useState('Initializing camera & face models…');
@@ -39,7 +52,6 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
     if (!open) return;
 
     let cancelled = false;
-    let intervalId: number | null = null;
     setMatched(false);
     setModelReady(false);
     setStatusText('Opening camera…');
@@ -93,7 +105,8 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
         setModelReady(true);
         setStatusText('Face Not Matched — Attendance Not Ready');
 
-        intervalId = window.setInterval(async () => {
+        // Throttled detection: run once every 1100ms to prevent phone heating & lag
+        intervalRef.current = window.setInterval(async () => {
           if (cancelled || inFlightRef.current) return;
           const v = videoRef.current;
           if (!v || v.readyState < 2 || !refDescRef.current) return;
@@ -116,7 +129,7 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
           } finally {
             inFlightRef.current = false;
           }
-        }, 700);
+        }, 1100);
       } catch (err) {
         if (!cancelled) {
           setStatusText(
@@ -130,13 +143,8 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
 
     return () => {
       cancelled = true;
-      if (intervalId) window.clearInterval(intervalId);
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+      stopStreamAndTimer();
       refDescRef.current = null;
-      inFlightRef.current = false;
     };
   }, [open, registeredFaceUrl, testMode]);
 
@@ -152,9 +160,10 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
       const ctx = c.getContext('2d');
       if (ctx) {
         ctx.drawImage(videoRef.current, 0, 0, 480, 480);
-        snapshot = c.toDataURL('image/jpeg', 0.85);
+        snapshot = c.toDataURL('image/jpeg', 0.8);
       }
     }
+    stopStreamAndTimer();
     onSubmit(snapshot);
   };
 

@@ -405,6 +405,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
                 <img
                   src={selectedStaff.portraitUrl}
                   alt={selectedStaff.fullName}
+                  loading="lazy"
                   className="avatar"
                   style={{ cursor: 'zoom-in' }}
                   onClick={() =>
