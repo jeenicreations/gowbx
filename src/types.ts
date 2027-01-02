@@ -206,7 +206,7 @@ export interface AttendanceRecord {
   exceptionReason?: string;
   exceptionStatus?: 'Pending' | 'Approved' | 'Rejected';
   verifiedBiometric: boolean;
-  method?: 'face' | 'biometric';
+  method?: 'face' | 'biometric' | 'manual';
   isLate?: boolean;
   revision: number;
   deletedAt?: string;

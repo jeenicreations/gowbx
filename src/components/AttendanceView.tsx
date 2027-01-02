@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { verifyFaceMatch } from '../lib/faceMatch';
 import { playAttendanceSuccessChime } from '../lib/sound';
+import { NormalAttendancePanel } from './NormalAttendancePanel';
 import { AppState, Department, StaffMember, StaffMessage } from '../types';
 import {
   checkGeofence,
@@ -58,7 +59,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   onOwnerOverrideAttendance,
   onSendMessage,
 }) => {
-  const [mode, setMode] = useState<'links' | 'vb-kiosk'>('links');
+  const [mode, setMode] = useState<'links' | 'vb-kiosk' | 'normal'>('links');
   const [deptFilter, setDeptFilter] = useState<Department>('IT');
   const [roleFilter, setRoleFilter] = useState<string>('All');
   const [personalStaff, setPersonalStaff] = useState<StaffMember | null>(null);
@@ -303,6 +304,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             <ScanFace size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
             WB Attendance
           </button>
+          <button
+            type="button"
+            className={`seg-btn ${mode === 'normal' ? 'active' : ''}`}
+            onClick={() => setMode('normal')}
+          >
+            Normal Attendance
+          </button>
         </div>
 
         <select
@@ -318,6 +326,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           ))}
         </select>
       </div>
+
+      {/* Admin-Only Manual Normal Attendance (+) / (-) Panel */}
+      {mode === 'normal' && (
+        <NormalAttendancePanel state={state} selectedDate={selectedDate} />
+      )}
 
       {/* Continuous Kiosk Scanner Mode (VB Attendance) */}
       {mode === 'vb-kiosk' && (
