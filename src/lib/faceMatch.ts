@@ -2,10 +2,10 @@ import * as faceapi from 'face-api.js';
 import { hasUploadedFacePhoto } from '../utils/format';
 
 const MODEL_CDN = 'https://justadudewhohacks.github.io/face-api.js/models';
-const STRICT_MATCH_THRESHOLD = 0.48;
+const MATCH_THRESHOLD = 0.58;
 const TINY_OPTIONS = new faceapi.TinyFaceDetectorOptions({
-  inputSize: 224,
-  scoreThreshold: 0.45,
+  inputSize: 320,
+  scoreThreshold: 0.4,
 });
 
 let modelsLoaded = false;
@@ -40,7 +40,12 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Could not load image for face verification.'));
+    img.onerror = () =>
+      reject(
+        new Error(
+          'Could not load registered staff photo (CORS or network issue). Check Firebase Storage CORS settings.'
+        )
+      );
     img.src = src;
   });
 }
@@ -49,6 +54,13 @@ export interface FaceMatchResult {
   matched: boolean;
   distance?: number;
   message: string;
+}
+
+export interface LiveFrameResult {
+  matched: boolean;
+  distance: number;
+  reason: 'matched' | 'dark' | 'no-face' | 'mismatch';
+  hint: string;
 }
 
 export const FACE_MISMATCH_MESSAGE =
@@ -72,26 +84,92 @@ export async function extractFaceDescriptor(src: string): Promise<Float32Array |
   return null;
 }
 
-/** Compare a live video frame directly against a cached 128-d reference descriptor (lightweight TinyFaceDetector). */
+/** Measure rough brightness (0..255) on an un-mirrored canvas frame to detect dim lighting. */
+function measureBrightness(canvas: HTMLCanvasElement): number {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return 128;
+  try {
+    const sampleW = 48;
+    const sampleH = 48;
+    const tmp = document.createElement('canvas');
+    tmp.width = sampleW;
+    tmp.height = sampleH;
+    const tctx = tmp.getContext('2d');
+    if (!tctx) return 128;
+    tctx.drawImage(canvas, 0, 0, sampleW, sampleH);
+    const data = tctx.getImageData(0, 0, sampleW, sampleH).data;
+    let total = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      total += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    }
+    return total / (sampleW * sampleH);
+  } catch {
+    return 128;
+  }
+}
+
+/**
+ * Draw the RAW UN-MIRRORED video frame to an offscreen canvas (so CSS scaleX(-1) stays visual only)
+ * and compare it against the cached 128-d reference descriptor (threshold < 0.58).
+ */
 export async function compareVideoFrameToDescriptor(
   video: HTMLVideoElement,
   refDescriptor: Float32Array
-): Promise<{ matched: boolean; distance: number }> {
+): Promise<LiveFrameResult> {
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth || 480;
+  canvas.height = video.videoHeight || 640;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return {
+      matched: false,
+      distance: 1,
+      reason: 'no-face',
+      hint: 'Center your face inside the box',
+    };
+  }
+  // Draw raw un-mirrored frame
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  const brightness = measureBrightness(canvas);
+  if (brightness < 45) {
+    return {
+      matched: false,
+      distance: 1,
+      reason: 'dark',
+      hint: 'Move to brighter light',
+    };
+  }
+
   const det = await faceapi
-    .detectSingleFace(video, TINY_OPTIONS)
+    .detectSingleFace(canvas, TINY_OPTIONS)
     .withFaceLandmarks()
     .withFaceDescriptor();
-  if (!det) return { matched: false, distance: 1 };
+
+  if (!det) {
+    return {
+      matched: false,
+      distance: 1,
+      reason: 'no-face',
+      hint: 'Center your face inside the box',
+    };
+  }
+
   const distance = faceapi.euclideanDistance(refDescriptor, det.descriptor);
+  const matched = distance < MATCH_THRESHOLD;
   return {
-    matched: distance <= STRICT_MATCH_THRESHOLD,
+    matched,
     distance: Number(distance.toFixed(3)),
+    reason: matched ? 'matched' : 'mismatch',
+    hint: matched
+      ? 'Face Matched! Tap Submit'
+      : 'Hold steady and look straight at the camera',
   };
 }
 
 /**
- * Strictly verify that a live camera selfie matches the employee's registered Staff Face Photo
- * using `tinyFaceDetector` + 128-d embeddings and Euclidean Distance (threshold <= 0.48).
+ * Strictly verify a live camera selfie snapshot against the employee's registered Staff Face Photo
+ * using `tinyFaceDetector` (320 / 0.4) and Euclidean Distance (threshold < 0.58).
  */
 export async function verifyFaceMatch(
   registeredPhotoUrl: string,
@@ -123,18 +201,18 @@ export async function verifyFaceMatch(
     if (!liveDetection) {
       return {
         matched: false,
-        message: 'No clear face detected in live camera capture. Please look straight into the camera.',
+        message: 'Center your face inside the box',
       };
     }
 
     const distance = faceapi.euclideanDistance(refDesc, liveDetection.descriptor);
-    const matched = distance <= STRICT_MATCH_THRESHOLD;
+    const matched = distance < MATCH_THRESHOLD;
 
     return {
       matched,
       distance: Number(distance.toFixed(3)),
       message: matched
-        ? `Face matched (score ${(1 - Math.min(1, distance)).toFixed(2)}).`
+        ? `Face Matched! Tap Submit`
         : FACE_MISMATCH_MESSAGE,
     };
   } catch (err) {

@@ -52,6 +52,7 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
     if (!open) return;
 
     let cancelled = false;
+    stopStreamAndTimer();
     setMatched(false);
     setModelReady(false);
     setStatusText('Opening camera…');
@@ -103,9 +104,9 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
         }
         refDescRef.current = desc;
         setModelReady(true);
-        setStatusText('Face Not Matched — Attendance Not Ready');
+        setStatusText('Center your face inside the box');
 
-        // Throttled detection: run once every 1100ms to prevent phone heating & lag
+        // Throttled detection: run once every 1100ms on un-mirrored frame
         intervalRef.current = window.setInterval(async () => {
           if (cancelled || inFlightRef.current) return;
           const v = videoRef.current;
@@ -115,16 +116,12 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
             const res = await compareVideoFrameToDescriptor(v, refDescRef.current);
             if (!cancelled) {
               setMatched(res.matched);
-              setStatusText(
-                res.matched
-                  ? 'Face Matched! Tap Submit'
-                  : 'Face Not Matched — Attendance Not Ready'
-              );
+              setStatusText(res.hint);
             }
           } catch {
             if (!cancelled) {
               setMatched(false);
-              setStatusText('Face Not Matched — Attendance Not Ready');
+              setStatusText('Center your face inside the box');
             }
           } finally {
             inFlightRef.current = false;
@@ -145,8 +142,9 @@ export const FullScreenFaceScanner: React.FC<FullScreenFaceScannerProps> = ({
       cancelled = true;
       stopStreamAndTimer();
       refDescRef.current = null;
+      setMatched(false);
     };
-  }, [open, registeredFaceUrl, testMode]);
+  }, [open, action, registeredFaceUrl, testMode]);
 
   if (!open) return null;
 
