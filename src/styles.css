@@ -560,3 +560,31 @@ img, svg { max-width: 100%; }
   .modal-sheet { box-shadow: none; max-width: 100%; max-height: none; }
   body { background: #ffffff !important; color: #0f172a !important; }
 }
+
+/* ===== Mintday Pastel & Frosted Curved Glass Accents ===== */
+.bottom-nav {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(24px) !important;
+  -webkit-backdrop-filter: blur(24px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12) !important;
+  border-radius: 28px !important;
+  transition: transform 220ms ease, box-shadow 220ms ease;
+}
+
+.bottom-nav button {
+  border-radius: 20px;
+  transition: background-color 200ms ease, color 200ms ease, transform 150ms ease;
+}
+
+@media (min-width: 900px) {
+  .desktop-nav {
+    background: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    border-radius: 24px;
+    padding: 4px 6px;
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+  }
+}

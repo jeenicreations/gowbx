@@ -29,6 +29,7 @@ import {
   isValidHttpsUrl,
 } from '../utils/format';
 import { WeeklySteveCard } from './WeeklySteveCard';
+import { MintdayHeroCards } from './MintdayHeroCards';
 
 interface HomeViewProps {
   state: AppState;
@@ -315,6 +316,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="stack">
+      <MintdayHeroCards state={state} selectedDate={selectedDate} />
       {/* Swipeable 3-Card Attendance Ring Carousel: IT | Non-IT | BOTH */}
       <div className="card" style={{ padding: '14px 12px' }}>
         <div
